@@ -3087,9 +3087,9 @@ do
         local bladeEdge = createPart(model, "BladeEdge", Vector3.new(0.11, 4.8, 0.05), gemCyan, Enum.Material.Neon)
         weldParts(mainBlade, bladeEdge, CFrame.new(0, 0, 0.24))
 
-        -- 4. Ровное скошенное остриё (Wedge) строго по ширине клинка
+        -- 4. Ровное скошенное остриё (Wedge), направленное скосом в сторону бирюзовой кромки
         local bladeTip = createPart(model, "BladeTip", Vector3.new(0.10, 1.3, 0.50), darkBladeColor, Enum.Material.SmoothPlastic, Enum.PartType.Wedge)
-        weldParts(mainBlade, bladeTip, CFrame.new(0, 3.05, 0))
+        weldParts(mainBlade, bladeTip, CFrame.new(0, 3.05, 0) * CFrame.Angles(0, math.rad(180), 0))
     end
 
     local function applyYoruVisual()
