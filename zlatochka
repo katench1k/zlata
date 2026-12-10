@@ -2975,7 +2975,7 @@ do
     end)
 end
 -- =====================================================================
--- [БЛОК 19] Вкладка Visual — Mihawk Yoru (Меч Михоука из One Piece)
+-- [БЛОК 19] Вкладка Visual — Mihawk Yoru (Привязка к WeaponShow.blade)
 -- =====================================================================
 do
     local YoruCard = Instance.new("Frame", pages["Visual"])
@@ -3006,7 +3006,7 @@ do
 
     local yoruEnabled = false
     local yoruConn = nil
-    local hiddenWeaponParts = {}
+    local hiddenBlades = {}
 
     local function createPart(parent, name, size, color, material, shape)
         local p = Instance.new("Part")
@@ -3032,12 +3032,12 @@ do
         return w
     end
 
-    local function buildYoruModel(targetHandle)
-        if targetHandle:FindFirstChild("KatenYoruModel") then return end
+    local function buildYoruOnBlade(bladePart)
+        if bladePart:FindFirstChild("KatenYoruModel") then return end
 
         local model = Instance.new("Model")
         model.Name = "KatenYoruModel"
-        model.Parent = targetHandle
+        model.Parent = bladePart
 
         local goldColor = Color3.fromRGB(235, 185, 45)
         local darkBladeColor = Color3.fromRGB(16, 16, 20)
@@ -3045,22 +3045,31 @@ do
         local gemRed = Color3.fromRGB(215, 40, 55)
         local gripColor = Color3.fromRGB(32, 24, 38)
 
+        -- Определяем ось длины исходного клинка (обычно Z или Y)
+        local sz = bladePart.Size
+        local baseOrient = CFrame.new()
+        if sz.Z >= sz.X and sz.Z >= sz.Y then
+            baseOrient = CFrame.Angles(math.rad(-90), 0, 0)
+        elseif sz.X >= sz.Y and sz.X >= sz.Z then
+            baseOrient = CFrame.Angles(0, 0, math.rad(-90))
+        end
+
         -- 1. Рукоять (Grip)
-        local grip = createPart(model, "Grip", Vector3.new(0.24, 1.5, 0.24), gripColor, Enum.Material.Fabric)
-        weldParts(targetHandle, grip, CFrame.new(0, -0.2, 0))
+        local grip = createPart(model, "Grip", Vector3.new(0.24, 1.45, 0.24), gripColor, Enum.Material.Fabric)
+        weldParts(bladePart, grip, baseOrient * CFrame.new(0, -1.55, 0))
 
         -- Навершие рукояти (Pommel)
         local pommel = createPart(model, "Pommel", Vector3.new(0.36, 0.36, 0.36), goldColor, Enum.Material.Metal, Enum.PartType.Ball)
-        weldParts(grip, pommel, CFrame.new(0, -0.82, 0))
+        weldParts(grip, pommel, CFrame.new(0, -0.8, 0))
 
         -- 2. Массивная золотая гарда-крест (Crossguard)
         local guardMain = createPart(model, "GuardMain", Vector3.new(0.34, 0.35, 2.35), goldColor, Enum.Material.Metal)
-        weldParts(grip, guardMain, CFrame.new(0, 0.85, 0))
+        weldParts(grip, guardMain, CFrame.new(0, 0.82, 0))
 
         local guardVert = createPart(model, "GuardVert", Vector3.new(0.36, 0.75, 0.55), goldColor, Enum.Material.Metal)
-        weldParts(grip, guardVert, CFrame.new(0, 0.85, 0))
+        weldParts(grip, guardVert, CFrame.new(0, 0.82, 0))
 
-        -- Драгоценные камни на гарде
+        -- Камни на гарде
         local gemCenter = createPart(model, "GemCenter", Vector3.new(0.4, 0.28, 0.28), gemCyan, Enum.Material.Neon, Enum.PartType.Ball)
         weldParts(guardMain, gemCenter, CFrame.new(0, 0, 0))
 
@@ -3077,54 +3086,34 @@ do
         local bladeUpper = createPart(model, "BladeUpper", Vector3.new(0.11, 2.6, 0.48), darkBladeColor, Enum.Material.Metal)
         weldParts(bladeLower, bladeUpper, CFrame.new(0, 2.85, -0.18) * CFrame.Angles(math.rad(7), 0, 0))
 
-        -- Заострённое остриё клинка
         local bladeTip = createPart(model, "BladeTip", Vector3.new(0.1, 1.1, 0.36), darkBladeColor, Enum.Material.Metal)
         weldParts(bladeUpper, bladeTip, CFrame.new(0, 1.65, -0.14) * CFrame.Angles(math.rad(14), 0, 0))
 
-        -- Тонкая изумрудная неоновая кромка вдоль лезвия
+        -- Изумрудная неоновая кромка вдоль лезвия
         local edgeGlow = createPart(model, "EdgeGlow", Vector3.new(0.13, 5.8, 0.06), gemCyan, Enum.Material.Neon)
         weldParts(bladeLower, edgeGlow, CFrame.new(0, 1.1, 0.25))
-    end
-
-    local function findWeaponHandle(char)
-        -- 1. Ищем активный Tool в руке
-        local tool = char:FindFirstChildOfClass("Tool")
-        if tool then
-            local handle = tool:FindFirstChild("Handle") or tool:FindFirstChildWhichIsA("BasePart")
-            if handle then return tool, handle end
-        end
-
-        -- 2. Ищем кастомную модель меча/катаны в персонаже (если игра не использует Tool)
-        for _, child in ipairs(char:GetChildren()) do
-            if child:IsA("Model") then
-                local n = child.Name:lower()
-                if n:find("sword") or n:find("katana") or n:find("blade") or n:find("weapon") then
-                    local part = child:FindFirstChild("Handle") or child.PrimaryPart or child:FindFirstChildWhichIsA("BasePart")
-                    if part then return child, part end
-                end
-            end
-        end
-        return nil, nil
     end
 
     local function applyYoruVisual()
         local char = LocalPlayer.Character
         if not char then return end
 
-        local weaponContainer, handle = findWeaponHandle(char)
-        if not weaponContainer or not handle then return end
+        local tool = char:FindFirstChildOfClass("Tool") or LocalPlayer.Backpack:FindFirstChildOfClass("Tool")
+        if not tool then return end
 
-        -- Скрываем оригинальные части стандартной катаны
-        for _, obj in ipairs(weaponContainer:GetDescendants()) do
-            if obj:IsA("BasePart") and not obj:IsDescendantOf(handle:FindFirstChild("KatenYoruModel") or Instance.new("Folder")) then
+        local content = tool:FindFirstChild("Content")
+        local weaponShow = content and content:FindFirstChild("WeaponShow")
+        if not weaponShow then return end
+
+        for _, obj in ipairs(weaponShow:GetDescendants()) do
+            if (obj:IsA("BasePart") or obj:IsA("MeshPart")) and obj.Name:lower() == "blade" then
                 if obj.Transparency < 1 then
-                    hiddenWeaponParts[obj] = obj.Transparency
+                    hiddenBlades[obj] = obj.Transparency
                     obj.Transparency = 1
                 end
+                buildYoruOnBlade(obj)
             end
         end
-
-        buildYoruModel(handle)
     end
 
     local function stopYoru()
@@ -3134,18 +3123,19 @@ do
             yoruConn = nil
         end
 
-        for part, origTrans in pairs(hiddenWeaponParts) do
+        for part, origTrans in pairs(hiddenBlades) do
             if part and part.Parent then
                 part.Transparency = origTrans
             end
         end
-        hiddenWeaponParts = {}
+        hiddenBlades = {}
 
-        local char = LocalPlayer.Character
-        if char then
-            for _, obj in ipairs(char:GetDescendants()) do
-                if obj.Name == "KatenYoruModel" then
-                    obj:Destroy()
+        for _, container in ipairs({LocalPlayer.Character, LocalPlayer.Backpack}) do
+            if container then
+                for _, obj in ipairs(container:GetDescendants()) do
+                    if obj.Name == "KatenYoruModel" then
+                        obj:Destroy()
+                    end
                 end
             end
         end
@@ -3176,3 +3166,4 @@ do
         end
     end)
 end
+
