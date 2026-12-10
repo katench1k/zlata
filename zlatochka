@@ -2975,7 +2975,7 @@ do
     end)
 end
 -- =====================================================================
--- [БЛОК 19] Вкладка Visual — Mihawk Yoru (Привязка к WeaponShow.blade)
+-- [БЛОК 19] Вкладка Visual — Mihawk Yoru (Развёрнутый на 180°)
 -- =====================================================================
 do
     local YoruCard = Instance.new("Frame", pages["Visual"])
@@ -3045,18 +3045,18 @@ do
         local gemRed = Color3.fromRGB(215, 40, 55)
         local gripColor = Color3.fromRGB(32, 24, 38)
 
-        -- Определяем ось длины исходного клинка (обычно Z или Y)
+        -- Разворот на 180° относительно предыдущего варианта, чтобы гарда была у руки, а лезвие впереди
         local sz = bladePart.Size
-        local baseOrient = CFrame.new()
+        local baseOrient = CFrame.Angles(math.rad(180), 0, 0)
         if sz.Z >= sz.X and sz.Z >= sz.Y then
-            baseOrient = CFrame.Angles(math.rad(-90), 0, 0)
+            baseOrient = CFrame.Angles(math.rad(90), 0, 0)
         elseif sz.X >= sz.Y and sz.X >= sz.Z then
-            baseOrient = CFrame.Angles(0, 0, math.rad(-90))
+            baseOrient = CFrame.Angles(0, 0, math.rad(90))
         end
 
-        -- 1. Рукоять (Grip)
+        -- 1. Рукоять (Grip) прямо в руке
         local grip = createPart(model, "Grip", Vector3.new(0.24, 1.45, 0.24), gripColor, Enum.Material.Fabric)
-        weldParts(bladePart, grip, baseOrient * CFrame.new(0, -1.55, 0))
+        weldParts(bladePart, grip, baseOrient * CFrame.new(0, -1.65, 0))
 
         -- Навершие рукояти (Pommel)
         local pommel = createPart(model, "Pommel", Vector3.new(0.36, 0.36, 0.36), goldColor, Enum.Material.Metal, Enum.PartType.Ball)
@@ -3079,7 +3079,7 @@ do
         local gemRight = createPart(model, "GemRight", Vector3.new(0.38, 0.18, 0.18), gemRed, Enum.Material.Neon, Enum.PartType.Ball)
         weldParts(guardMain, gemRight, CFrame.new(0, 0, -0.85))
 
-        -- 3. Длинный чёрный изогнутый клинок (Кокуто Ёру)
+        -- 3. Длинный чёрный изогнутый клинок вперёд
         local bladeLower = createPart(model, "BladeLower", Vector3.new(0.12, 3.4, 0.52), darkBladeColor, Enum.Material.Metal)
         weldParts(guardMain, bladeLower, CFrame.new(0, 1.85, 0))
 
@@ -3166,4 +3166,3 @@ do
         end
     end)
 end
-
