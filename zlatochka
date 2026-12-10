@@ -4468,18 +4468,15 @@ do
     end)
 end
 -- =====================================================================
--- [БЛОК 27] Вкладка Player — Real BackDash Escape (Строго 1 дэш)
+-- [БЛОК 27] Вкладка Player — Real BackDash Escape (14 стадов, сразу)
 -- =====================================================================
 do
     local escapeEnabled = false
-    local escapeAttrConn = nil
-    local escapeCharConn = nil
+    local escapeInputConn = nil
     local lastSimulatedDash = 0
     local isSimulatingDash = false
     local DASH_COOLDOWN = 2.5
     local BACK_DASH_ANIM_ID = "rbxassetid://13450639691"
-    local ACTION_NAME = "KatenBlockDuplicateDash"
-    local CAS = game:GetService("ContextActionService")
 
     local EscapeCard = Instance.new("Frame", pages["Player"])
     EscapeCard.Size = UDim2.new(1, -4, 0, 48)
@@ -4612,57 +4609,34 @@ do
         end)
     end
 
-    local function bindSyncAttr(char)
-        if escapeAttrConn then escapeAttrConn:Disconnect(); escapeAttrConn = nil end
-        if not char then return end
-
-        -- Если игра сама сделала обычный дэш (prio == 200), синхронизируем кулдаун, чтобы не было второго рывка
-        escapeAttrConn = char.AttributeChanged:Connect(function(attr)
-            if attr == "DamagePriority" and (char:GetAttribute("DamagePriority") or 0) == 200 then
-                lastSimulatedDash = tick()
-            end
-        end)
-    end
-
     local function stopEscape()
         escapeEnabled = false
         isSimulatingDash = false
-        pcall(function() CAS:UnbindAction(ACTION_NAME) end)
-        if escapeAttrConn then escapeAttrConn:Disconnect(); escapeAttrConn = nil end
-        if escapeCharConn then escapeCharConn:Disconnect(); escapeCharConn = nil end
+        if escapeInputConn then
+            escapeInputConn:Disconnect()
+            escapeInputConn = nil
+        end
     end
 
     local function startEscape()
         stopEscape()
         escapeEnabled = true
 
-        if LocalPlayer.Character then
-            bindSyncAttr(LocalPlayer.Character)
-        end
-        escapeCharConn = LocalPlayer.CharacterAdded:Connect(function(newChar)
-            if escapeEnabled then
-                bindSyncAttr(newChar)
-            end
-        end)
-
-        -- Перехватываем клавишу Q в стане: запускаем наш дэш и блокируем передачу Q в скрипт игры (Sink)
-        CAS:BindActionAtPriority(ACTION_NAME, function(_, inputState)
-            if not escapeEnabled or UserInputService:GetFocusedTextBox() then
-                return Enum.ContextActionResult.Pass
-            end
-            if inputState == Enum.UserInputState.Begin then
+        escapeInputConn = UserInputService.InputBegan:Connect(function(input)
+            if not escapeEnabled or UserInputService:GetFocusedTextBox() then return end
+            if input.KeyCode == Enum.KeyCode.Q then
                 local char = LocalPlayer.Character
-                if char then
-                    local prio = char:GetAttribute("DamagePriority") or 0
-                    local owner = char:GetAttribute("DamageOner")
-                    if (prio > 0 and prio < 200) or owner ~= nil then
-                        playSimulatedBackDash(char)
-                        return Enum.ContextActionResult.Sink
-                    end
+                if not char then return end
+
+                local prio = char:GetAttribute("DamagePriority") or 0
+                local owner = char:GetAttribute("DamageOner")
+
+                -- Мгновенный запуск без задержки при нажатии Q в стане
+                if (prio > 0 and prio < 200) or owner ~= nil then
+                    playSimulatedBackDash(char)
                 end
             end
-            return Enum.ContextActionResult.Pass
-        end, false, Enum.ContextActionPriority.High.Value + 500, Enum.KeyCode.Q)
+        end)
     end
 
     EscapeToggle.MouseButton1Click:Connect(function()
