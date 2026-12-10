@@ -2975,7 +2975,7 @@ do
     end)
 end
 -- =====================================================================
--- [БЛОК 19] Вкладка Visual — Mihawk Yoru (Часть 1/2: UI и 3D-модель)
+-- [БЛОК 19] Вкладка Visual — Mihawk Yoru (Оптимизированная версия)
 -- =====================================================================
 do
     local YoruCard = Instance.new("Frame", pages["Visual"])
@@ -3005,8 +3005,8 @@ do
     Instance.new("UICorner", YoruToggle).CornerRadius = UDim.new(0, 6)
 
     local yoruEnabled = false
-    local yoruConn = nil
-    local hiddenParts = {}
+    local yoruThread = nil
+    local hiddenBlades = {}
 
     local function createPart(parent, name, size, color, material, shape)
         local p = Instance.new("Part")
@@ -3032,12 +3032,12 @@ do
         return w
     end
 
-    local function createYoruGeometry(parentPart, modelName, rootCFrame)
-        if parentPart:FindFirstChild(modelName) then return end
+    local function buildYoruOnBlade(bladePart)
+        if bladePart:FindFirstChild("KatenYoruModel") then return end
 
         local model = Instance.new("Model")
-        model.Name = modelName
-        model.Parent = parentPart
+        model.Name = "KatenYoruModel"
+        model.Parent = bladePart
 
         local goldColor = Color3.fromRGB(255, 205, 55)
         local darkBladeColor = Color3.fromRGB(14, 14, 18)
@@ -3045,9 +3045,17 @@ do
         local gemRed = Color3.fromRGB(235, 45, 60)
         local gripColor = Color3.fromRGB(38, 28, 45)
 
-        -- 1. Рукоять
+        local sz = bladePart.Size
+        local baseOrient = CFrame.Angles(math.rad(180), 0, 0)
+        if sz.Z >= sz.X and sz.Z >= sz.Y then
+            baseOrient = CFrame.Angles(math.rad(90), 0, 0)
+        elseif sz.X >= sz.Y and sz.X >= sz.Z then
+            baseOrient = CFrame.Angles(0, 0, math.rad(90))
+        end
+
+        -- 1. Рукоять и навершие
         local grip = createPart(model, "Grip", Vector3.new(0.22, 1.45, 0.22), gripColor, Enum.Material.SmoothPlastic)
-        weldParts(parentPart, grip, rootCFrame)
+        weldParts(bladePart, grip, baseOrient * CFrame.new(0, -1.65, 0))
 
         local pommel = createPart(model, "Pommel", Vector3.new(0.36, 0.36, 0.36), goldColor, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
         weldParts(grip, pommel, CFrame.new(0, -0.8, 0))
@@ -3075,132 +3083,51 @@ do
         local bladeEdge = createPart(model, "BladeEdge", Vector3.new(0.11, 4.8, 0.05), gemCyan, Enum.Material.Neon)
         weldParts(mainBlade, bladeEdge, CFrame.new(0, 0, 0.24))
 
-        -- 4. Скошенное остриё в сторону кромки
+        -- 4. Ровное скошенное остриё в сторону кромки
         local bladeTip = createPart(model, "BladeTip", Vector3.new(0.10, 1.3, 0.50), darkBladeColor, Enum.Material.SmoothPlastic, Enum.PartType.Wedge)
         weldParts(mainBlade, bladeTip, CFrame.new(0, 3.05, 0) * CFrame.Angles(0, math.rad(180), 0))
-    end
--- =====================================================================
--- [БЛОК 19] Вкладка Visual — Mihawk Yoru (Часть 2/2: Логика и кнопка)
--- =====================================================================
-    local function isSwordInHand(char, bladeObj)
-        if not bladeObj then return false end
-        local rightHand = char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")
-        local leftHand = char:FindFirstChild("LeftHand") or char:FindFirstChild("Left Arm")
-        local torso = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
-
-        for _, joint in ipairs(char:GetDescendants()) do
-            if joint:IsA("Motor6D") or joint:IsA("Weld") or joint:IsA("WeldConstraint") then
-                if joint.Part1 == bladeObj or joint.Part0 == bladeObj then
-                    local other = (joint.Part1 == bladeObj) and joint.Part0 or joint.Part1
-                    if other and (other == rightHand or other == leftHand or other.Name == "Handle2") then
-                        if rightHand and (bladeObj.Position - rightHand.Position).Magnitude < 2.2 then
-                            return true
-                        end
-                    end
-                end
-            end
-        end
-
-        if rightHand and torso then
-            local distRight = (bladeObj.Position - rightHand.Position).Magnitude
-            local distTorso = (bladeObj.Position - torso.Position).Magnitude
-            if distRight < 1.8 and distRight < distTorso then
-                return true
-            end
-        end
-
-        return false
     end
 
     local function applyYoruVisual()
         local char = LocalPlayer.Character
         if not char then return end
 
-        local torso = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
         local tool = char:FindFirstChildOfClass("Tool") or LocalPlayer.Backpack:FindFirstChildOfClass("Tool")
-        local bladeObj = nil
+        if not tool then return end
 
-        if tool then
-            local content = tool:FindFirstChild("Content")
-            local weaponShow = content and content:FindFirstChild("WeaponShow")
-            if weaponShow then
-                for _, obj in ipairs(weaponShow:GetDescendants()) do
-                    if obj:IsA("BasePart") or obj:IsA("MeshPart") then
-                        local n = obj.Name:lower()
-                        if n == "blade" then
-                            bladeObj = obj
-                            if obj.Transparency < 1 then
-                                hiddenParts[obj] = obj.Transparency
-                                obj.Transparency = 1
-                            end
-                        elseif n == "sheath" then
-                            if obj.Transparency < 1 then
-                                hiddenParts[obj] = obj.Transparency
-                                obj.Transparency = 1
-                            end
-                        end
-                    end
-                end
-            end
-        end
+        local content = tool:FindFirstChild("Content")
+        local weaponShow = content and content:FindFirstChild("WeaponShow")
+        if not weaponShow then return end
 
-        local inHand = isSwordInHand(char, bladeObj)
-
-        if bladeObj then
-            local handModel = bladeObj:FindFirstChild("KatenYoruHand")
-            if inHand then
-                if not handModel then
-                    local sz = bladeObj.Size
-                    local baseOrient = CFrame.Angles(math.rad(180), 0, 0)
-                    if sz.Z >= sz.X and sz.Z >= sz.Y then
-                        baseOrient = CFrame.Angles(math.rad(90), 0, 0)
-                    elseif sz.X >= sz.Y and sz.X >= sz.Z then
-                        baseOrient = CFrame.Angles(0, 0, math.rad(90))
-                    end
-                    createYoruGeometry(bladeObj, "KatenYoruHand", baseOrient * CFrame.new(0, -1.65, 0))
+        for _, obj in ipairs(weaponShow:GetDescendants()) do
+            if (obj:IsA("BasePart") or obj:IsA("MeshPart")) and obj.Name:lower() == "blade" then
+                if obj.Transparency < 1 then
+                    hiddenBlades[obj] = obj.Transparency
+                    obj.Transparency = 1
                 end
-            else
-                if handModel then
-                    handModel:Destroy()
-                end
-            end
-        end
-
-        if torso then
-            local backModel = torso:FindFirstChild("KatenYoruBack")
-            if not inHand then
-                if not backModel then
-                    local backCFrame = CFrame.new(0.85, 1.15, 0.62)
-                        * CFrame.Angles(0, 0, math.rad(142))
-                        * CFrame.Angles(0, math.rad(90), 0)
-                    createYoruGeometry(torso, "KatenYoruBack", backCFrame)
-                end
-            else
-                if backModel then
-                    backModel:Destroy()
-                end
+                buildYoruOnBlade(obj)
             end
         end
     end
 
     local function stopYoru()
         yoruEnabled = false
-        if yoruConn then
-            yoruConn:Disconnect()
-            yoruConn = nil
+        if yoruThread then
+            pcall(function() task.cancel(yoruThread) end)
+            yoruThread = nil
         end
 
-        for part, origTrans in pairs(hiddenParts) do
+        for part, origTrans in pairs(hiddenBlades) do
             if part and part.Parent then
                 part.Transparency = origTrans
             end
         end
-        hiddenParts = {}
+        hiddenBlades = {}
 
         for _, container in ipairs({LocalPlayer.Character, LocalPlayer.Backpack}) do
             if container then
                 for _, obj in ipairs(container:GetDescendants()) do
-                    if obj.Name == "KatenYoruHand" or obj.Name == "KatenYoruBack" then
+                    if obj.Name == "KatenYoruModel" then
                         obj:Destroy()
                     end
                 end
@@ -3212,9 +3139,11 @@ do
         stopYoru()
         yoruEnabled = true
         applyYoruVisual()
-        yoruConn = RunService.Heartbeat:Connect(function()
-            if yoruEnabled then
+        -- Проверка раз в 0.5 сек вместо каждого кадра — нулевая нагрузка на FPS
+        yoruThread = task.spawn(function()
+            while yoruEnabled do
                 applyYoruVisual()
+                task.wait(0.5)
             end
         end)
     end
@@ -3230,6 +3159,1523 @@ do
             YoruToggle.Text = "Выкл"
             YoruTitle.TextColor3 = Color3.fromRGB(235, 235, 240)
             TweenService:Create(YoruToggle, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(55, 55, 65)}):Play()
+        end
+    end)
+end
+-- =====================================================================
+-- [БЛОК 20] Вкладка Visual — Whitebeard Bisento (Бисенто Белоуса)
+-- =====================================================================
+do
+    local BisentoCard = Instance.new("Frame", pages["Visual"])
+    BisentoCard.Size = UDim2.new(1, -4, 0, 48)
+    BisentoCard.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+    Instance.new("UICorner", BisentoCard).CornerRadius = UDim.new(0, 6)
+    Instance.new("UIStroke", BisentoCard).Color = Color3.fromRGB(45, 45, 55)
+
+    local BisentoTitle = Instance.new("TextLabel", BisentoCard)
+    BisentoTitle.Size = UDim2.new(1, -130, 1, 0)
+    BisentoTitle.Position = UDim2.new(0, 14, 0, 0)
+    BisentoTitle.BackgroundTransparency = 1
+    BisentoTitle.Text = "Whitebeard Bisento"
+    BisentoTitle.TextColor3 = Color3.fromRGB(235, 235, 240)
+    BisentoTitle.Font = Enum.Font.GothamBold
+    BisentoTitle.TextSize = 14
+    BisentoTitle.TextXAlignment = Enum.TextXAlignment.Left
+
+    local BisentoToggle = Instance.new("TextButton", BisentoCard)
+    BisentoToggle.Size = UDim2.new(0, 105, 0, 30)
+    BisentoToggle.Position = UDim2.new(1, -117, 0.5, -15)
+    BisentoToggle.BackgroundColor3 = Color3.fromRGB(55, 55, 65)
+    BisentoToggle.Text = "Выкл"
+    BisentoToggle.TextColor3 = Color3.fromRGB(255, 255, 255)
+    BisentoToggle.Font = Enum.Font.GothamBold
+    BisentoToggle.TextSize = 12
+    Instance.new("UICorner", BisentoToggle).CornerRadius = UDim.new(0, 6)
+
+    local bisentoEnabled = false
+    local bisentoThread = nil
+    local hiddenBisentoBlades = {}
+
+    local function createPart(parent, name, size, color, material, shape)
+        local p = Instance.new("Part")
+        p.Name = name
+        p.Size = size
+        p.Color = color
+        p.Material = material or Enum.Material.SmoothPlastic
+        p.Shape = shape or Enum.PartType.Block
+        p.CanCollide = false
+        p.CanQuery = false
+        p.CanTouch = false
+        p.Massless = true
+        p.Parent = parent
+        return p
+    end
+
+    local function weldParts(p0, p1, c0)
+        local w = Instance.new("Weld")
+        w.Part0 = p0
+        w.Part1 = p1
+        w.C0 = c0 or CFrame.new()
+        w.Parent = p1
+        return w
+    end
+
+    local function buildBisentoOnBlade(bladePart)
+        if bladePart:FindFirstChild("KatenBisentoModel") then return end
+
+        local model = Instance.new("Model")
+        model.Name = "KatenBisentoModel"
+        model.Parent = bladePart
+
+        local shaftBlack = Color3.fromRGB(18, 18, 22)
+        local goldColor = Color3.fromRGB(255, 200, 50)
+        local redWrap = Color3.fromRGB(190, 35, 45)
+        local steelColor = Color3.fromRGB(215, 225, 235)
+        local quakeGlow = Color3.fromRGB(235, 248, 255)
+
+        local sz = bladePart.Size
+        local baseOrient = CFrame.Angles(math.rad(180), 0, 0)
+        if sz.Z >= sz.X and sz.Z >= sz.Y then
+            baseOrient = CFrame.Angles(math.rad(90), 0, 0)
+        elseif sz.X >= sz.Y and sz.X >= sz.Z then
+            baseOrient = CFrame.Angles(0, 0, math.rad(90))
+        end
+
+        -- 1. Длинное чёрное древко (цилиндр разворачивается по оси X, поэтому поворачиваем на 90°)
+        local shaft = createPart(model, "Shaft", Vector3.new(5.4, 0.18, 0.18), shaftBlack, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+        weldParts(bladePart, shaft, baseOrient * CFrame.new(0, 0.1, 0) * CFrame.Angles(0, 0, math.rad(90)))
+
+        -- 2. Красная перевязка посередине древка
+        local wrap = createPart(model, "RedWrap", Vector3.new(0.20, 0.85, 0.20), redWrap)
+        weldParts(bladePart, wrap, baseOrient * CFrame.new(0, -0.4, 0))
+
+        -- 3. Золотое навершие на нижнем конце древка
+        local endCap = createPart(model, "EndCap", Vector3.new(0.26, 0.45, 0.26), goldColor)
+        weldParts(bladePart, endCap, baseOrient * CFrame.new(0, -2.75, 0))
+
+        -- 4. Золотая муфта и гарда у основания клинка
+        local collar = createPart(model, "GoldCollar", Vector3.new(0.28, 0.55, 0.36), goldColor)
+        weldParts(bladePart, collar, baseOrient * CFrame.new(0, 2.55, 0))
+
+        local guardRing = createPart(model, "GuardRing", Vector3.new(0.32, 0.24, 0.95), goldColor)
+        weldParts(collar, guardRing, CFrame.new(0, 0.32, 0))
+
+        -- 5. Широкий изогнутый клинок нагинаты
+        local mainBlade = createPart(model, "BisentoBlade", Vector3.new(0.09, 2.35, 0.68), steelColor)
+        weldParts(guardRing, mainBlade, CFrame.new(0, 1.25, 0.06))
+
+        -- 6. Скошенное остриё
+        local tip = createPart(model, "BisentoTip", Vector3.new(0.09, 0.95, 0.68), steelColor, Enum.Material.SmoothPlastic, Enum.PartType.Wedge)
+        weldParts(mainBlade, tip, CFrame.new(0, 1.65, 0) * CFrame.Angles(0, math.rad(180), 0))
+
+        -- 7. Белая неоновая кромка (эффект силы Гура-Гура)
+        local edge = createPart(model, "QuakeEdge", Vector3.new(0.10, 2.35, 0.06), quakeGlow, Enum.Material.Neon)
+        weldParts(mainBlade, edge, CFrame.new(0, 0, 0.33))
+    end
+
+    local function applyBisentoVisual()
+        local char = LocalPlayer.Character
+        if not char then return end
+
+        local tool = char:FindFirstChildOfClass("Tool") or LocalPlayer.Backpack:FindFirstChildOfClass("Tool")
+        if not tool then return end
+
+        local content = tool:FindFirstChild("Content")
+        local weaponShow = content and content:FindFirstChild("WeaponShow")
+        if not weaponShow then return end
+
+        for _, obj in ipairs(weaponShow:GetDescendants()) do
+            if (obj:IsA("BasePart") or obj:IsA("MeshPart")) and obj.Name:lower() == "blade" then
+                if obj.Transparency < 1 then
+                    hiddenBisentoBlades[obj] = obj.Transparency
+                    obj.Transparency = 1
+                end
+                buildBisentoOnBlade(obj)
+            end
+        end
+    end
+
+    local function stopBisento()
+        bisentoEnabled = false
+        if bisentoThread then
+            pcall(function() task.cancel(bisentoThread) end)
+            bisentoThread = nil
+        end
+
+        for part, origTrans in pairs(hiddenBisentoBlades) do
+            if part and part.Parent then
+                part.Transparency = origTrans
+            end
+        end
+        hiddenBisentoBlades = {}
+
+        for _, container in ipairs({LocalPlayer.Character, LocalPlayer.Backpack}) do
+            if container then
+                for _, obj in ipairs(container:GetDescendants()) do
+                    if obj.Name == "KatenBisentoModel" then
+                        obj:Destroy()
+                    end
+                end
+            end
+        end
+    end
+
+    local function startBisento()
+        stopBisento()
+        bisentoEnabled = true
+        applyBisentoVisual()
+        bisentoThread = task.spawn(function()
+            while bisentoEnabled do
+                applyBisentoVisual()
+                task.wait(0.5)
+            end
+        end)
+    end
+
+    BisentoToggle.MouseButton1Click:Connect(function()
+        if not bisentoEnabled then
+            startBisento()
+            BisentoToggle.Text = "Вкл"
+            BisentoTitle.TextColor3 = Color3.fromRGB(235, 55, 55)
+            TweenService:Create(BisentoToggle, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(45, 160, 75)}):Play()
+        else
+            stopBisento()
+            BisentoToggle.Text = "Выкл"
+            BisentoTitle.TextColor3 = Color3.fromRGB(235, 235, 240)
+            TweenService:Create(BisentoToggle, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(55, 55, 65)}):Play()
+        end
+    end)
+end
+-- =====================================================================
+-- [БЛОК 21] Вкладка Visual — Archangel Wings (Плавные Beam + Перья)
+-- =====================================================================
+do
+    local WingsCard = Instance.new("Frame", pages["Visual"])
+    WingsCard.Size = UDim2.new(1, -4, 0, 48)
+    WingsCard.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+    Instance.new("UICorner", WingsCard).CornerRadius = UDim.new(0, 6)
+    Instance.new("UIStroke", WingsCard).Color = Color3.fromRGB(45, 45, 55)
+
+    local WingsTitle = Instance.new("TextLabel", WingsCard)
+    WingsTitle.Size = UDim2.new(1, -130, 1, 0)
+    WingsTitle.Position = UDim2.new(0, 14, 0, 0)
+    WingsTitle.BackgroundTransparency = 1
+    WingsTitle.Text = "Archangel Wings"
+    WingsTitle.TextColor3 = Color3.fromRGB(235, 235, 240)
+    WingsTitle.Font = Enum.Font.GothamBold
+    WingsTitle.TextSize = 14
+    WingsTitle.TextXAlignment = Enum.TextXAlignment.Left
+
+    local WingsToggle = Instance.new("TextButton", WingsCard)
+    WingsToggle.Size = UDim2.new(0, 105, 0, 30)
+    WingsToggle.Position = UDim2.new(1, -117, 0.5, -15)
+    WingsToggle.BackgroundColor3 = Color3.fromRGB(55, 55, 65)
+    WingsToggle.Text = "Выкл"
+    WingsToggle.TextColor3 = Color3.fromRGB(255, 255, 255)
+    WingsToggle.Font = Enum.Font.GothamBold
+    WingsToggle.TextSize = 12
+    Instance.new("UICorner", WingsToggle).CornerRadius = UDim.new(0, 6)
+
+    local wingsEnabled = false
+    local wingsCharConn = nil
+
+    local function removeWings(char)
+        if not char then return end
+        local torso = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
+        if torso then
+            for _, obj in ipairs(torso:GetChildren()) do
+                if obj.Name == "KatenWingObj" then
+                    obj:Destroy()
+                end
+            end
+        end
+    end
+
+    local function buildArchangelWings(char)
+        if not char then return end
+        local torso = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
+        if not torso or torso:FindFirstChild("KatenWingObj") then return end
+
+        local wingColor = ColorSequence.new({
+            ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 215, 85)),
+            ColorSequenceKeypoint.new(0.35, Color3.fromRGB(255, 245, 215)),
+            ColorSequenceKeypoint.new(1.0, Color3.fromRGB(255, 255, 255))
+        })
+
+        local wingTrans = NumberSequence.new({
+            NumberSequenceKeypoint.new(0.0, 0.05),
+            NumberSequenceKeypoint.new(0.7, 0.25),
+            NumberSequenceKeypoint.new(1.0, 1.0)
+        })
+
+        -- Создаём левое (-1) и правое (+1) крыло из 3 плавных изогнутых ярусов Beam
+        for _, side in ipairs({ -1, 1 }) do
+            local tiers = {
+                { y0 = 0.45, x1 = 3.6, y1 = 2.2, z1 = 1.1, w0 = 0.5, w1 = 2.4, curve0 = 1.6, curve1 = -1.2 },
+                { y0 = 0.25, x1 = 3.1, y1 = 0.9, z1 = 1.0, w0 = 0.45, w1 = 2.0, curve0 = 1.3, curve1 = -0.9 },
+                { y0 = 0.05, x1 = 2.3, y1 = -0.3, z1 = 0.9, w0 = 0.4, w1 = 1.5, curve0 = 1.0, curve1 = -0.6 }
+            }
+
+            for _, t in ipairs(tiers) do
+                local att0 = Instance.new("Attachment", torso)
+                att0.Name = "KatenWingObj"
+                att0.Position = Vector3.new(side * 0.35, t.y0, 0.52)
+                att0.Orientation = Vector3.new(0, side * -15, side * -25)
+
+                local att1 = Instance.new("Attachment", torso)
+                att1.Name = "KatenWingObj"
+                att1.Position = Vector3.new(side * t.x1, t.y1, t.z1)
+                att1.Orientation = Vector3.new(0, side * 35, side * 15)
+
+                local beam = Instance.new("Beam", torso)
+                beam.Name = "KatenWingObj"
+                beam.Attachment0 = att0
+                beam.Attachment1 = att1
+                beam.Color = wingColor
+                beam.Transparency = wingTrans
+                beam.Width0 = t.w0
+                beam.Width1 = t.w1
+                beam.CurveSize0 = t.curve0
+                beam.CurveSize1 = t.curve1
+                beam.Segments = 24
+                beam.LightEmission = 0.85
+                beam.FaceCamera = false
+            end
+
+            -- Мягкие светящиеся частицы перьев/искр, осыпающиеся с каждого крыла
+            local emitAtt = Instance.new("Attachment", torso)
+            emitAtt.Name = "KatenWingObj"
+            emitAtt.Position = Vector3.new(side * 1.6, 0.8, 0.85)
+
+            local particles = Instance.new("ParticleEmitter", emitAtt)
+            particles.Name = "KatenWingObj"
+            particles.Color = wingColor
+            particles.LightEmission = 0.9
+            particles.Size = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.18),
+                NumberSequenceKeypoint.new(1, 0)
+            })
+            particles.Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.1),
+                NumberSequenceKeypoint.new(1, 1)
+            })
+            particles.Lifetime = NumberRange.new(0.8, 1.4)
+            particles.Rate = 14
+            particles.Speed = NumberRange.new(0.8, 2.0)
+            particles.SpreadAngle = Vector2.new(45, 45)
+            particles.Acceleration = Vector3.new(0, -2.5, 0)
+        end
+    end
+
+    local function stopWings()
+        wingsEnabled = false
+        if wingsCharConn then
+            wingsCharConn:Disconnect()
+            wingsCharConn = nil
+        end
+        removeWings(LocalPlayer.Character)
+    end
+
+    local function startWings()
+        stopWings()
+        wingsEnabled = true
+        buildArchangelWings(LocalPlayer.Character)
+
+        wingsCharConn = LocalPlayer.CharacterAdded:Connect(function(newChar)
+            newChar:WaitForChild("HumanoidRootPart", 5)
+            task.wait(0.2)
+            if wingsEnabled then
+                buildArchangelWings(newChar)
+            end
+        end)
+    end
+
+    WingsToggle.MouseButton1Click:Connect(function()
+        if not wingsEnabled then
+            startWings()
+            WingsToggle.Text = "Вкл"
+            WingsTitle.TextColor3 = Color3.fromRGB(235, 55, 55)
+            TweenService:Create(WingsToggle, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(45, 160, 75)}):Play()
+        else
+            stopWings()
+            WingsToggle.Text = "Выкл"
+            WingsTitle.TextColor3 = Color3.fromRGB(235, 235, 240)
+            TweenService:Create(WingsToggle, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(55, 55, 65)}):Play()
+        end
+    end)
+end
+-- =====================================================================
+-- [БЛОК 22] Вкладка Visual — Aizen Katana (Кьёка Суйгэцу)
+-- =====================================================================
+do
+    local AizenCard = Instance.new("Frame", pages["Visual"])
+    AizenCard.Size = UDim2.new(1, -4, 0, 48)
+    AizenCard.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+    Instance.new("UICorner", AizenCard).CornerRadius = UDim.new(0, 6)
+    Instance.new("UIStroke", AizenCard).Color = Color3.fromRGB(45, 45, 55)
+
+    local AizenTitle = Instance.new("TextLabel", AizenCard)
+    AizenTitle.Size = UDim2.new(1, -130, 1, 0)
+    AizenTitle.Position = UDim2.new(0, 14, 0, 0)
+    AizenTitle.BackgroundTransparency = 1
+    AizenTitle.Text = "Aizen Katana"
+    AizenTitle.TextColor3 = Color3.fromRGB(235, 235, 240)
+    AizenTitle.Font = Enum.Font.GothamBold
+    AizenTitle.TextSize = 14
+    AizenTitle.TextXAlignment = Enum.TextXAlignment.Left
+
+    local AizenToggle = Instance.new("TextButton", AizenCard)
+    AizenToggle.Size = UDim2.new(0, 105, 0, 30)
+    AizenToggle.Position = UDim2.new(1, -117, 0.5, -15)
+    AizenToggle.BackgroundColor3 = Color3.fromRGB(55, 55, 65)
+    AizenToggle.Text = "Выкл"
+    AizenToggle.TextColor3 = Color3.fromRGB(255, 255, 255)
+    AizenToggle.Font = Enum.Font.GothamBold
+    AizenToggle.TextSize = 12
+    Instance.new("UICorner", AizenToggle).CornerRadius = UDim.new(0, 6)
+
+    local aizenEnabled = false
+    local aizenThread = nil
+    local hiddenAizenBlades = {}
+
+    local function createPart(parent, name, size, color, material, shape)
+        local p = Instance.new("Part")
+        p.Name = name
+        p.Size = size
+        p.Color = color
+        p.Material = material or Enum.Material.SmoothPlastic
+        p.Shape = shape or Enum.PartType.Block
+        p.CanCollide = false
+        p.CanQuery = false
+        p.CanTouch = false
+        p.Massless = true
+        p.Parent = parent
+        return p
+    end
+
+    local function weldParts(p0, p1, c0)
+        local w = Instance.new("Weld")
+        w.Part0 = p0
+        w.Part1 = p1
+        w.C0 = c0 or CFrame.new()
+        w.Parent = p1
+        return w
+    end
+
+    local function buildAizenOnBlade(bladePart)
+        if bladePart:FindFirstChild("KatenAizenModel") then return end
+
+        local model = Instance.new("Model")
+        model.Name = "KatenAizenModel"
+        model.Parent = bladePart
+
+        local greenGrip = Color3.fromRGB(22, 85, 52)
+        local goldColor = Color3.fromRGB(255, 205, 55)
+        local steelColor = Color3.fromRGB(225, 232, 242)
+        local illusionGlow = Color3.fromRGB(185, 130, 255)
+
+        local sz = bladePart.Size
+        local baseOrient = CFrame.Angles(math.rad(180), 0, 0)
+        if sz.Z >= sz.X and sz.Z >= sz.Y then
+            baseOrient = CFrame.Angles(math.rad(90), 0, 0)
+        elseif sz.X >= sz.Y and sz.X >= sz.Z then
+            baseOrient = CFrame.Angles(0, 0, math.rad(90))
+        end
+
+        -- 1. Рукоять и золотое навершие
+        local grip = createPart(model, "Grip", Vector3.new(0.20, 1.45, 0.28), greenGrip)
+        weldParts(bladePart, grip, baseOrient * CFrame.new(0, -1.6, 0))
+
+        local pommel = createPart(model, "Pommel", Vector3.new(0.24, 0.18, 0.32), goldColor)
+        weldParts(grip, pommel, CFrame.new(0, -0.78, 0))
+
+        -- 2. Крупная шестиугольная золотая гарда (цуба)
+        local guard1 = createPart(model, "Guard1", Vector3.new(0.75, 0.10, 0.85), goldColor)
+        weldParts(grip, guard1, CFrame.new(0, 0.75, 0))
+
+        local guard2 = createPart(model, "Guard2", Vector3.new(0.85, 0.10, 0.55), goldColor)
+        weldParts(guard1, guard2, CFrame.new(0, 0, 0) * CFrame.Angles(0, math.rad(45), 0))
+
+        -- 3. Широкий клинок катаны с лёгким изгибом
+        local bladeLower = createPart(model, "BladeLower", Vector3.new(0.09, 2.5, 0.40), steelColor)
+        weldParts(guard1, bladeLower, CFrame.new(0, 1.3, 0))
+
+        local edgeLower = createPart(model, "EdgeLower", Vector3.new(0.10, 2.5, 0.05), illusionGlow, Enum.Material.Neon)
+        weldParts(bladeLower, edgeLower, CFrame.new(0, 0, 0.19))
+
+        local bladeUpper = createPart(model, "BladeUpper", Vector3.new(0.09, 2.2, 0.38), steelColor)
+        weldParts(bladeLower, bladeUpper, CFrame.new(0, 2.25, -0.04) * CFrame.Angles(math.rad(2.5), 0, 0))
+
+        local edgeUpper = createPart(model, "EdgeUpper", Vector3.new(0.10, 2.2, 0.05), illusionGlow, Enum.Material.Neon)
+        weldParts(bladeUpper, edgeUpper, CFrame.new(0, 0, 0.18))
+
+        -- 4. Вытянутое остриё катаны
+        local bladeTip = createPart(model, "BladeTip", Vector3.new(0.09, 1.05, 0.38), steelColor, Enum.Material.SmoothPlastic, Enum.PartType.Wedge)
+        weldParts(bladeUpper, bladeTip, CFrame.new(0, 1.60, 0) * CFrame.Angles(0, math.rad(180), 0))
+    end
+
+    local function applyAizenVisual()
+        local char = LocalPlayer.Character
+        if not char then return end
+
+        local tool = char:FindFirstChildOfClass("Tool") or LocalPlayer.Backpack:FindFirstChildOfClass("Tool")
+        if not tool then return end
+
+        local content = tool:FindFirstChild("Content")
+        local weaponShow = content and content:FindFirstChild("WeaponShow")
+        if not weaponShow then return end
+
+        for _, obj in ipairs(weaponShow:GetDescendants()) do
+            if (obj:IsA("BasePart") or obj:IsA("MeshPart")) and obj.Name:lower() == "blade" then
+                if obj.Transparency < 1 then
+                    hiddenAizenBlades[obj] = obj.Transparency
+                    obj.Transparency = 1
+                end
+                buildAizenOnBlade(obj)
+            end
+        end
+    end
+
+    local function stopAizen()
+        aizenEnabled = false
+        if aizenThread then
+            pcall(function() task.cancel(aizenThread) end)
+            aizenThread = nil
+        end
+
+        for part, origTrans in pairs(hiddenAizenBlades) do
+            if part and part.Parent then
+                part.Transparency = origTrans
+            end
+        end
+        hiddenAizenBlades = {}
+
+        for _, container in ipairs({LocalPlayer.Character, LocalPlayer.Backpack}) do
+            if container then
+                for _, obj in ipairs(container:GetDescendants()) do
+                    if obj.Name == "KatenAizenModel" then
+                        obj:Destroy()
+                    end
+                end
+            end
+        end
+    end
+
+    local function startAizen()
+        stopAizen()
+        aizenEnabled = true
+        applyAizenVisual()
+        aizenThread = task.spawn(function()
+            while aizenEnabled do
+                applyAizenVisual()
+                task.wait(0.5)
+            end
+        end)
+    end
+
+    AizenToggle.MouseButton1Click:Connect(function()
+        if not aizenEnabled then
+            startAizen()
+            AizenToggle.Text = "Вкл"
+            AizenTitle.TextColor3 = Color3.fromRGB(235, 55, 55)
+            TweenService:Create(AizenToggle, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(45, 160, 75)}):Play()
+        else
+            stopAizen()
+            AizenToggle.Text = "Выкл"
+            AizenTitle.TextColor3 = Color3.fromRGB(235, 235, 240)
+            TweenService:Create(AizenToggle, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(55, 55, 65)}):Play()
+        end
+    end)
+end
+-- =====================================================================
+-- [БЛОК 23] Вкладка Visual — Ichigo Katana (Тэнса Зангэцу Банкай)
+-- =====================================================================
+do
+    local IchigoCard = Instance.new("Frame", pages["Visual"])
+    IchigoCard.Size = UDim2.new(1, -4, 0, 48)
+    IchigoCard.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+    Instance.new("UICorner", IchigoCard).CornerRadius = UDim.new(0, 6)
+    Instance.new("UIStroke", IchigoCard).Color = Color3.fromRGB(45, 45, 55)
+
+    local IchigoTitle = Instance.new("TextLabel", IchigoCard)
+    IchigoTitle.Size = UDim2.new(1, -130, 1, 0)
+    IchigoTitle.Position = UDim2.new(0, 14, 0, 0)
+    IchigoTitle.BackgroundTransparency = 1
+    IchigoTitle.Text = "Ichigo Katana"
+    IchigoTitle.TextColor3 = Color3.fromRGB(235, 235, 240)
+    IchigoTitle.Font = Enum.Font.GothamBold
+    IchigoTitle.TextSize = 14
+    IchigoTitle.TextXAlignment = Enum.TextXAlignment.Left
+
+    local IchigoToggle = Instance.new("TextButton", IchigoCard)
+    IchigoToggle.Size = UDim2.new(0, 105, 0, 30)
+    IchigoToggle.Position = UDim2.new(1, -117, 0.5, -15)
+    IchigoToggle.BackgroundColor3 = Color3.fromRGB(55, 55, 65)
+    IchigoToggle.Text = "Выкл"
+    IchigoToggle.TextColor3 = Color3.fromRGB(255, 255, 255)
+    IchigoToggle.Font = Enum.Font.GothamBold
+    IchigoToggle.TextSize = 12
+    Instance.new("UICorner", IchigoToggle).CornerRadius = UDim.new(0, 6)
+
+    local ichigoEnabled = false
+    local ichigoThread = nil
+    local hiddenIchigoBlades = {}
+
+    local function createPart(parent, name, size, color, material, shape)
+        local p = Instance.new("Part")
+        p.Name = name
+        p.Size = size
+        p.Color = color
+        p.Material = material or Enum.Material.SmoothPlastic
+        p.Shape = shape or Enum.PartType.Block
+        p.CanCollide = false
+        p.CanQuery = false
+        p.CanTouch = false
+        p.Massless = true
+        p.Parent = parent
+        return p
+    end
+
+    local function weldParts(p0, p1, c0)
+        local w = Instance.new("Weld")
+        w.Part0 = p0
+        w.Part1 = p1
+        w.C0 = c0 or CFrame.new()
+        w.Parent = p1
+        return w
+    end
+
+    local function buildIchigoOnBlade(bladePart)
+        if bladePart:FindFirstChild("KatenIchigoModel") then return end
+
+        local model = Instance.new("Model")
+        model.Name = "KatenIchigoModel"
+        model.Parent = bladePart
+
+        local pitchBlack = Color3.fromRGB(12, 12, 15)
+        local crimsonRed = Color3.fromRGB(220, 30, 45)
+        local getsugaNeon = Color3.fromRGB(255, 35, 50)
+
+        local sz = bladePart.Size
+        local baseOrient = CFrame.Angles(math.rad(180), 0, 0)
+        if sz.Z >= sz.X and sz.Z >= sz.Y then
+            baseOrient = CFrame.Angles(math.rad(90), 0, 0)
+        elseif sz.X >= sz.Y and sz.X >= sz.Z then
+            baseOrient = CFrame.Angles(0, 0, math.rad(90))
+        end
+
+        -- 1. Чёрная рукоять с красными кольцами
+        local grip = createPart(model, "Grip", Vector3.new(0.20, 1.5, 0.28), pitchBlack)
+        weldParts(bladePart, grip, baseOrient * CFrame.new(0, -1.65, 0))
+
+        local redCore = createPart(model, "RedCore", Vector3.new(0.21, 1.35, 0.10), crimsonRed)
+        weldParts(grip, redCore, CFrame.new(0, 0, 0))
+
+        -- Заметная чёрная цепь из звеньев на конце рукояти
+        local chain1 = createPart(model, "Chain1", Vector3.new(0.14, 0.65, 0.14), pitchBlack)
+        weldParts(grip, chain1, CFrame.new(0, -1.0, -0.08) * CFrame.Angles(math.rad(25), 0, 0))
+
+        local chain2 = createPart(model, "Chain2", Vector3.new(0.14, 0.65, 0.14), pitchBlack)
+        weldParts(chain1, chain2, CFrame.new(0, -0.55, -0.06) * CFrame.Angles(math.rad(20), 0, 0))
+
+        -- 2. Крупная гарда Тэнса Зангэцу с загнутыми краями (мандзи)
+        local guardA = createPart(model, "GuardA", Vector3.new(1.15, 0.10, 0.20), pitchBlack)
+        weldParts(grip, guardA, CFrame.new(0, 0.78, 0))
+
+        local guardB = createPart(model, "GuardB", Vector3.new(0.20, 0.10, 1.15), pitchBlack)
+        weldParts(grip, guardB, CFrame.new(0, 0.78, 0))
+
+        -- Боковые зубцы гарды
+        local tipA1 = createPart(model, "TipA1", Vector3.new(0.18, 0.10, 0.45), pitchBlack)
+        weldParts(guardA, tipA1, CFrame.new(0.50, 0, 0.16))
+
+        local tipA2 = createPart(model, "TipA2", Vector3.new(0.18, 0.10, 0.45), pitchBlack)
+        weldParts(guardA, tipA2, CFrame.new(-0.50, 0, -0.16))
+
+        local tipB1 = createPart(model, "TipB1", Vector3.new(0.45, 0.10, 0.18), pitchBlack)
+        weldParts(guardB, tipB1, CFrame.new(-0.16, 0, 0.50))
+
+        local tipB2 = createPart(model, "TipB2", Vector3.new(0.45, 0.10, 0.18), pitchBlack)
+        weldParts(guardB, tipB2, CFrame.new(0.16, 0, -0.50))
+
+        -- 3. Широкий длинный угольно-чёрный клинок
+        local mainBlade = createPart(model, "MainBlade", Vector3.new(0.09, 4.7, 0.40), pitchBlack)
+        weldParts(guardA, mainBlade, CFrame.new(0, 2.38, 0))
+
+        -- Алая неоновая кромка Гэцуга Тэншо
+        local edgeGlow = createPart(model, "EdgeGlow", Vector3.new(0.10, 4.7, 0.06), getsugaNeon, Enum.Material.Neon)
+        weldParts(mainBlade, edgeGlow, CFrame.new(0, 0, 0.19))
+
+        -- 4. Остриё клинка в сторону кромки
+        local bladeTip = createPart(model, "BladeTip", Vector3.new(0.09, 1.15, 0.40), pitchBlack, Enum.Material.SmoothPlastic, Enum.PartType.Wedge)
+        weldParts(mainBlade, bladeTip, CFrame.new(0, 2.90, 0) * CFrame.Angles(0, math.rad(180), 0))
+    end
+
+    local function applyIchigoVisual()
+        local char = LocalPlayer.Character
+        if not char then return end
+
+        local tool = char:FindFirstChildOfClass("Tool") or LocalPlayer.Backpack:FindFirstChildOfClass("Tool")
+        if not tool then return end
+
+        local content = tool:FindFirstChild("Content")
+        local weaponShow = content and content:FindFirstChild("WeaponShow")
+        if not weaponShow then return end
+
+        for _, obj in ipairs(weaponShow:GetDescendants()) do
+            if (obj:IsA("BasePart") or obj:IsA("MeshPart")) and obj.Name:lower() == "blade" then
+                if obj.Transparency < 1 then
+                    hiddenIchigoBlades[obj] = obj.Transparency
+                    obj.Transparency = 1
+                end
+                buildIchigoOnBlade(obj)
+            end
+        end
+    end
+
+    local function stopIchigo()
+        ichigoEnabled = false
+        if ichigoThread then
+            pcall(function() task.cancel(ichigoThread) end)
+            ichigoThread = nil
+        end
+
+        for part, origTrans in pairs(hiddenIchigoBlades) do
+            if part and part.Parent then
+                part.Transparency = origTrans
+            end
+        end
+        hiddenIchigoBlades = {}
+
+        for _, container in ipairs({LocalPlayer.Character, LocalPlayer.Backpack}) do
+            if container then
+                for _, obj in ipairs(container:GetDescendants()) do
+                    if obj.Name == "KatenIchigoModel" then
+                        obj:Destroy()
+                    end
+                end
+            end
+        end
+    end
+
+    local function startIchigo()
+        stopIchigo()
+        ichigoEnabled = true
+        applyIchigoVisual()
+        ichigoThread = task.spawn(function()
+            while ichigoEnabled do
+                applyIchigoVisual()
+                task.wait(0.5)
+            end
+        end)
+    end
+
+    IchigoToggle.MouseButton1Click:Connect(function()
+        if not ichigoEnabled then
+            startIchigo()
+            IchigoToggle.Text = "Вкл"
+            IchigoTitle.TextColor3 = Color3.fromRGB(235, 55, 55)
+            TweenService:Create(IchigoToggle, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(45, 160, 75)}):Play()
+        else
+            stopIchigo()
+            IchigoToggle.Text = "Выкл"
+            IchigoTitle.TextColor3 = Color3.fromRGB(235, 235, 240)
+            TweenService:Create(IchigoToggle, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(55, 55, 65)}):Play()
+        end
+    end)
+end
+-- =====================================================================
+-- [БЛОК 24] Вкладка Visual — Girl Skin (Часть 1/2: UI и причёска)
+-- =====================================================================
+do
+    local GirlCard = Instance.new("Frame", pages["Visual"])
+    GirlCard.Size = UDim2.new(1, -4, 0, 48)
+    GirlCard.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+    Instance.new("UICorner", GirlCard).CornerRadius = UDim.new(0, 6)
+    Instance.new("UIStroke", GirlCard).Color = Color3.fromRGB(45, 45, 55)
+
+    local GirlTitle = Instance.new("TextLabel", GirlCard)
+    GirlTitle.Size = UDim2.new(1, -130, 1, 0)
+    GirlTitle.Position = UDim2.new(0, 14, 0, 0)
+    GirlTitle.BackgroundTransparency = 1
+    GirlTitle.Text = "Girl Skin"
+    GirlTitle.TextColor3 = Color3.fromRGB(235, 235, 240)
+    GirlTitle.Font = Enum.Font.GothamBold
+    GirlTitle.TextSize = 14
+    GirlTitle.TextXAlignment = Enum.TextXAlignment.Left
+
+    local GirlToggle = Instance.new("TextButton", GirlCard)
+    GirlToggle.Size = UDim2.new(0, 105, 0, 30)
+    GirlToggle.Position = UDim2.new(1, -117, 0.5, -15)
+    GirlToggle.BackgroundColor3 = Color3.fromRGB(55, 55, 65)
+    GirlToggle.Text = "Выкл"
+    GirlToggle.TextColor3 = Color3.fromRGB(255, 255, 255)
+    GirlToggle.Font = Enum.Font.GothamBold
+    GirlToggle.TextSize = 12
+    Instance.new("UICorner", GirlToggle).CornerRadius = UDim.new(0, 6)
+
+    local girlSkinEnabled = false
+    local girlThread = nil
+    local savedAppearance = {}
+
+    local function createHairPart(parent, name, size, color, shape)
+        local p = Instance.new("Part")
+        p.Name = name
+        p.Size = size
+        p.Color = color
+        p.Material = Enum.Material.SmoothPlastic
+        p.Shape = shape or Enum.PartType.Block
+        p.CanCollide = false
+        p.CanQuery = false
+        p.CanTouch = false
+        p.Massless = true
+        p.Parent = parent
+        return p
+    end
+
+    local function weldTo(p0, p1, c0)
+        local w = Instance.new("Weld")
+        w.Part0 = p0
+        w.Part1 = p1
+        w.C0 = c0
+        w.Parent = p1
+        return w
+    end
+
+    local function buildGirlHair(head)
+        if not head or head:FindFirstChild("KatenGirlHair") then return end
+
+        local model = Instance.new("Model")
+        model.Name = "KatenGirlHair"
+        model.Parent = head
+
+        local hairColor = Color3.fromRGB(255, 165, 200)
+        local bowColor = Color3.fromRGB(25, 25, 30)
+        local ribbonAccent = Color3.fromRGB(235, 55, 85)
+
+        local cap = createHairPart(model, "HairCap", Vector3.new(1.32, 0.55, 1.32), hairColor, Enum.PartType.Ball)
+        weldTo(head, cap, CFrame.new(0, 0.42, 0.04))
+
+        local backHair = createHairPart(model, "BackHair", Vector3.new(1.24, 1.15, 0.45), hairColor)
+        weldTo(head, backHair, CFrame.new(0, 0.02, 0.48))
+
+        local bangs = createHairPart(model, "Bangs", Vector3.new(1.22, 0.34, 0.25), hairColor)
+        weldTo(head, bangs, CFrame.new(0, 0.36, -0.56))
+
+        for _, side in ipairs({ -1, 1 }) do
+            local sideLock = createHairPart(model, "SideLock", Vector3.new(0.22, 1.1, 0.32), hairColor)
+            weldTo(head, sideLock, CFrame.new(side * 0.58, -0.05, -0.35))
+
+            local bow = createHairPart(model, "Bow", Vector3.new(0.32, 0.24, 0.22), bowColor)
+            weldTo(head, bow, CFrame.new(side * 0.68, 0.38, 0.22) * CFrame.Angles(0, 0, side * math.rad(-20)))
+
+            local bowCenter = createHairPart(model, "BowCenter", Vector3.new(0.12, 0.14, 0.24), ribbonAccent)
+            weldTo(bow, bowCenter, CFrame.new(0, 0, 0))
+
+            local tailTop = createHairPart(model, "TailTop", Vector3.new(0.34, 1.4, 0.34), hairColor, Enum.PartType.Ball)
+            weldTo(bow, tailTop, CFrame.new(side * 0.16, -0.65, 0.12) * CFrame.Angles(math.rad(10), 0, side * math.rad(-14)))
+
+            local tailBottom = createHairPart(model, "TailBottom", Vector3.new(0.28, 1.5, 0.28), hairColor, Enum.PartType.Ball)
+            weldTo(tailTop, tailBottom, CFrame.new(side * 0.08, -1.05, 0.08) * CFrame.Angles(math.rad(6), 0, side * math.rad(-6)))
+        end
+    end
+-- =====================================================================
+-- [БЛОК 24] Вкладка Visual — Girl Skin (Часть 2/2: Одежда и кнопка)
+-- =====================================================================
+    local function applyGirlSkin()
+        local char = LocalPlayer.Character
+        if not char then return end
+        local head = char:FindFirstChild("Head")
+
+        for _, acc in ipairs(char:GetChildren()) do
+            if acc:IsA("Accessory") then
+                local handle = acc:FindFirstChild("Handle")
+                if handle and handle.Transparency < 1 then
+                    savedAppearance[handle] = handle.Transparency
+                    handle.Transparency = 1
+                end
+            end
+        end
+
+        local bodyColors = char:FindFirstChildOfClass("BodyColors")
+        if bodyColors then
+            if not savedAppearance.BodyColors then
+                savedAppearance.BodyColors = {
+                    Head = bodyColors.HeadColor3,
+                    Torso = bodyColors.TorsoColor3,
+                    LA = bodyColors.LeftArmColor3,
+                    RA = bodyColors.RightArmColor3,
+                    LL = bodyColors.LeftLegColor3,
+                    RL = bodyColors.RightLegColor3
+                }
+            end
+            local lightSkin = Color3.fromRGB(255, 224, 205)
+            bodyColors.HeadColor3 = lightSkin
+            bodyColors.TorsoColor3 = lightSkin
+            bodyColors.LeftArmColor3 = lightSkin
+            bodyColors.RightArmColor3 = lightSkin
+            bodyColors.LeftLegColor3 = lightSkin
+            bodyColors.RightLegColor3 = lightSkin
+        end
+
+        if head then
+            local face = head:FindFirstChildOfClass("Decal")
+            if face then
+                if not savedAppearance.Face then
+                    savedAppearance.Face = face.Texture
+                end
+                face.Texture = "rbxassetid://7074764"
+            end
+            buildGirlHair(head)
+        end
+
+        local shirt = char:FindFirstChildOfClass("Shirt")
+        if not shirt then
+            shirt = Instance.new("Shirt", char)
+            shirt.Name = "KatenGirlShirt"
+        end
+        if not savedAppearance.Shirt then
+            savedAppearance.Shirt = shirt.ShirtTemplate
+        end
+        shirt.ShirtTemplate = "rbxassetid://6644882841"
+
+        local pants = char:FindFirstChildOfClass("Pants")
+        if not pants then
+            pants = Instance.new("Pants", char)
+            pants.Name = "KatenGirlPants"
+        end
+        if not savedAppearance.Pants then
+            savedAppearance.Pants = pants.PantsTemplate
+        end
+        pants.PantsTemplate = "rbxassetid://6644885094"
+    end
+
+    local function stopGirlSkin()
+        girlSkinEnabled = false
+        if girlThread then
+            pcall(function() task.cancel(girlThread) end)
+            girlThread = nil
+        end
+
+        local char = LocalPlayer.Character
+        if char then
+            local head = char:FindFirstChild("Head")
+            if head then
+                if head:FindFirstChild("KatenGirlHair") then
+                    head.KatenGirlHair:Destroy()
+                end
+                local face = head:FindFirstChildOfClass("Decal")
+                if face and savedAppearance.Face then
+                    face.Texture = savedAppearance.Face
+                end
+            end
+
+            local bodyColors = char:FindFirstChildOfClass("BodyColors")
+            if bodyColors and savedAppearance.BodyColors then
+                local bc = savedAppearance.BodyColors
+                bodyColors.HeadColor3 = bc.Head
+                bodyColors.TorsoColor3 = bc.Torso
+                bodyColors.LeftArmColor3 = bc.LA
+                bodyColors.RightArmColor3 = bc.RA
+                bodyColors.LeftLegColor3 = bc.LL
+                bodyColors.RightLegColor3 = bc.RL
+            end
+
+            local shirt = char:FindFirstChildOfClass("Shirt")
+            if shirt then
+                if shirt.Name == "KatenGirlShirt" then
+                    shirt:Destroy()
+                elseif savedAppearance.Shirt then
+                    shirt.ShirtTemplate = savedAppearance.Shirt
+                end
+            end
+
+            local pants = char:FindFirstChildOfClass("Pants")
+            if pants then
+                if pants.Name == "KatenGirlPants" then
+                    pants:Destroy()
+                elseif savedAppearance.Pants then
+                    pants.PantsTemplate = savedAppearance.Pants
+                end
+            end
+        end
+
+        for handle, origTrans in pairs(savedAppearance) do
+            if typeof(handle) == "Instance" and handle.Parent then
+                handle.Transparency = origTrans
+            end
+        end
+        savedAppearance = {}
+    end
+
+    local function startGirlSkin()
+        stopGirlSkin()
+        girlSkinEnabled = true
+        applyGirlSkin()
+        girlThread = task.spawn(function()
+            while girlSkinEnabled do
+                applyGirlSkin()
+                task.wait(0.8)
+            end
+        end)
+    end
+
+    GirlToggle.MouseButton1Click:Connect(function()
+        if not girlSkinEnabled then
+            startGirlSkin()
+            GirlToggle.Text = "Вкл"
+            GirlTitle.TextColor3 = Color3.fromRGB(235, 55, 55)
+            TweenService:Create(GirlToggle, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(45, 160, 75)}):Play()
+        else
+            stopGirlSkin()
+            GirlToggle.Text = "Выкл"
+            GirlTitle.TextColor3 = Color3.fromRGB(235, 235, 240)
+            TweenService:Create(GirlToggle, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(55, 55, 65)}):Play()
+        end
+    end)
+end
+-- =====================================================================
+-- [БЛОК 25] Вкладка Visual — Slash Color (Прямая покраска Workspace.VFX)
+-- =====================================================================
+do
+    local slashPresets = {
+        { Name = "Чёрный",  Main = Color3.fromRGB(10, 10, 14),   Sec = Color3.fromRGB(25, 25, 32),    Vtx = Vector3.new(0.02, 0.02, 0.02) },
+        { Name = "Синий",   Main = Color3.fromRGB(25, 115, 255), Sec = Color3.fromRGB(120, 200, 255), Vtx = Vector3.new(0.15, 0.8, 3.0) },
+        { Name = "Красный", Main = Color3.fromRGB(240, 25, 25),  Sec = Color3.fromRGB(255, 130, 130), Vtx = Vector3.new(3.0, 0.15, 0.15) },
+        { Name = "Зелёный", Main = Color3.fromRGB(25, 230, 85),  Sec = Color3.fromRGB(140, 255, 175), Vtx = Vector3.new(0.15, 3.0, 0.6) },
+        { Name = "Алый",    Main = Color3.fromRGB(185, 10, 40),  Sec = Color3.fromRGB(255, 65, 95),   Vtx = Vector3.new(2.5, 0.08, 0.3) }
+    }
+    local currentSlashIdx = 1
+
+    local SlashCard = Instance.new("Frame", pages["Visual"])
+    SlashCard.Size = UDim2.new(1, -4, 0, 86)
+    SlashCard.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+    Instance.new("UICorner", SlashCard).CornerRadius = UDim.new(0, 6)
+    Instance.new("UIStroke", SlashCard).Color = Color3.fromRGB(45, 45, 55)
+
+    local SlashTitle = Instance.new("TextLabel", SlashCard)
+    SlashTitle.Size = UDim2.new(1, -130, 0, 42)
+    SlashTitle.Position = UDim2.new(0, 14, 0, 0)
+    SlashTitle.BackgroundTransparency = 1
+    SlashTitle.Text = "Slash Color"
+    SlashTitle.TextColor3 = Color3.fromRGB(235, 235, 240)
+    SlashTitle.Font = Enum.Font.GothamBold
+    SlashTitle.TextSize = 14
+    SlashTitle.TextXAlignment = Enum.TextXAlignment.Left
+
+    local SlashToggle = Instance.new("TextButton", SlashCard)
+    SlashToggle.Size = UDim2.new(0, 105, 0, 28)
+    SlashToggle.Position = UDim2.new(1, -117, 0, 7)
+    SlashToggle.BackgroundColor3 = Color3.fromRGB(55, 55, 65)
+    SlashToggle.Text = "Выкл"
+    SlashToggle.TextColor3 = Color3.fromRGB(255, 255, 255)
+    SlashToggle.Font = Enum.Font.GothamBold
+    SlashToggle.TextSize = 12
+    Instance.new("UICorner", SlashToggle).CornerRadius = UDim.new(0, 6)
+
+    local ColorLabel = Instance.new("TextLabel", SlashCard)
+    ColorLabel.Size = UDim2.new(1, -155, 0, 38)
+    ColorLabel.Position = UDim2.new(0, 14, 0, 44)
+    ColorLabel.BackgroundTransparency = 1
+    ColorLabel.Text = "Цвет взмахов:"
+    ColorLabel.TextColor3 = Color3.fromRGB(185, 185, 195)
+    ColorLabel.Font = Enum.Font.Gotham
+    ColorLabel.TextSize = 12
+    ColorLabel.TextXAlignment = Enum.TextXAlignment.Left
+
+    local ColorSelectBtn = Instance.new("TextButton", SlashCard)
+    ColorSelectBtn.Size = UDim2.new(0, 130, 0, 26)
+    ColorSelectBtn.Position = UDim2.new(1, -142, 0, 50)
+    ColorSelectBtn.BackgroundColor3 = Color3.fromRGB(35, 35, 44)
+    ColorSelectBtn.Text = slashPresets[currentSlashIdx].Name
+    ColorSelectBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    ColorSelectBtn.Font = Enum.Font.GothamBold
+    ColorSelectBtn.TextSize = 12
+    Instance.new("UICorner", ColorSelectBtn).CornerRadius = UDim.new(0, 5)
+    Instance.new("UIStroke", ColorSelectBtn).Color = Color3.fromRGB(60, 60, 75)
+
+    local slashColorEnabled = false
+    local slashVfxConn = nil
+
+    ColorSelectBtn.MouseButton1Click:Connect(function()
+        currentSlashIdx = (currentSlashIdx % #slashPresets) + 1
+        local preset = slashPresets[currentSlashIdx]
+        ColorSelectBtn.Text = preset.Name
+        ColorSelectBtn.TextColor3 = (preset.Name == "Чёрный") and Color3.fromRGB(210, 210, 220) or preset.Main
+    end)
+
+    local function paintSlashModel(model)
+        if not slashColorEnabled or not model or not model.Parent then return end
+        local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+        if not root then return end
+
+        local parts = {}
+        local isNear = false
+
+        for _, desc in ipairs(model:GetDescendants()) do
+            if desc:IsA("BasePart") and desc.Name ~= "Piosition" then
+                table.insert(parts, desc)
+                if (desc.Position - root.Position).Magnitude < 45 then
+                    isNear = true
+                end
+            end
+        end
+
+        if not isNear then return end
+
+        local preset = slashPresets[currentSlashIdx]
+        for i, p in ipairs(parts) do
+            local useSec = (i % 2 == 0)
+            p.Material = Enum.Material.Neon
+            p.Color = useSec and preset.Sec or preset.Main
+
+            for _, child in ipairs(p:GetDescendants()) do
+                if child:IsA("SpecialMesh") then
+                    child.TextureId = ""
+                    child.VertexColor = preset.Vtx
+                elseif child:IsA("Decal") or child:IsA("Texture") then
+                    child.Color3 = preset.Main
+                elseif child:IsA("ParticleEmitter") or child:IsA("Trail") or child:IsA("Beam") then
+                    child.Color = ColorSequence.new(preset.Sec, preset.Main)
+                elseif child:IsA("PointLight") or child:IsA("SpotLight") then
+                    child.Color = preset.Main
+                end
+            end
+        end
+    end
+
+    local function stopSlashColor()
+        slashColorEnabled = false
+        if slashVfxConn then
+            slashVfxConn:Disconnect()
+            slashVfxConn = nil
+        end
+    end
+
+    local function startSlashColor()
+        stopSlashColor()
+        slashColorEnabled = true
+
+        local vfxFolder = Workspace:WaitForChild("VFX", 5)
+        if vfxFolder then
+            slashVfxConn = vfxFolder.ChildAdded:Connect(function(child)
+                if not slashColorEnabled then return end
+                -- Красим сразу при появлении и повторяем через кадр на случай инициализации игрой
+                paintSlashModel(child)
+                task.defer(function()
+                    paintSlashModel(child)
+                end)
+                task.delay(0.03, function()
+                    paintSlashModel(child)
+                end)
+            end)
+        end
+    end
+
+    SlashToggle.MouseButton1Click:Connect(function()
+        if not slashColorEnabled then
+            startSlashColor()
+            SlashToggle.Text = "Вкл"
+            SlashTitle.TextColor3 = Color3.fromRGB(235, 55, 55)
+            TweenService:Create(SlashToggle, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(45, 160, 75)}):Play()
+        else
+            stopSlashColor()
+            SlashToggle.Text = "Выкл"
+            SlashTitle.TextColor3 = Color3.fromRGB(235, 235, 240)
+            TweenService:Create(SlashToggle, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(55, 55, 65)}):Play()
+        end
+    end)
+end
+-- =====================================================================
+-- [БЛОК 26] Вкладка Player — Fast Dash (Без застывания и багов ходьбы)
+-- =====================================================================
+do
+    local dashBoostEnabled = false
+    local dashSpeedMult = 1.5
+    local dashAnimConn = nil
+    local dashCharConn = nil
+    local dashVfxConn = nil
+    local isDashingNow = false
+    local DASH_ANIM_ID = "12737596751"
+
+    local DashCard = Instance.new("Frame", pages["Player"])
+    DashCard.Size = UDim2.new(1, -4, 0, 86)
+    DashCard.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+    Instance.new("UICorner", DashCard).CornerRadius = UDim.new(0, 6)
+    Instance.new("UIStroke", DashCard).Color = Color3.fromRGB(45, 45, 55)
+
+    local DashTitle = Instance.new("TextLabel", DashCard)
+    DashTitle.Size = UDim2.new(1, -130, 0, 42)
+    DashTitle.Position = UDim2.new(0, 14, 0, 0)
+    DashTitle.BackgroundTransparency = 1
+    DashTitle.Text = "Fast Dash"
+    DashTitle.TextColor3 = Color3.fromRGB(235, 235, 240)
+    DashTitle.Font = Enum.Font.GothamBold
+    DashTitle.TextSize = 14
+    DashTitle.TextXAlignment = Enum.TextXAlignment.Left
+
+    local DashToggle = Instance.new("TextButton", DashCard)
+    DashToggle.Size = UDim2.new(0, 105, 0, 28)
+    DashToggle.Position = UDim2.new(1, -117, 0, 7)
+    DashToggle.BackgroundColor3 = Color3.fromRGB(55, 55, 65)
+    DashToggle.Text = "Выкл"
+    DashToggle.TextColor3 = Color3.fromRGB(255, 255, 255)
+    DashToggle.Font = Enum.Font.GothamBold
+    DashToggle.TextSize = 12
+    Instance.new("UICorner", DashToggle).CornerRadius = UDim.new(0, 6)
+
+    local DashPowerLabel = Instance.new("TextLabel", DashCard)
+    DashPowerLabel.Size = UDim2.new(1, -130, 0, 38)
+    DashPowerLabel.Position = UDim2.new(0, 14, 0, 44)
+    DashPowerLabel.BackgroundTransparency = 1
+    DashPowerLabel.Text = "Скорость дэша (1.1 - 2.2):"
+    DashPowerLabel.TextColor3 = Color3.fromRGB(185, 185, 195)
+    DashPowerLabel.Font = Enum.Font.Gotham
+    DashPowerLabel.TextSize = 12
+    DashPowerLabel.TextXAlignment = Enum.TextXAlignment.Left
+
+    local DashPowerBox = Instance.new("TextBox", DashCard)
+    DashPowerBox.Size = UDim2.new(0, 105, 0, 26)
+    DashPowerBox.Position = UDim2.new(1, -117, 0, 50)
+    DashPowerBox.BackgroundColor3 = Color3.fromRGB(16, 16, 20)
+    DashPowerBox.Text = tostring(dashSpeedMult)
+    DashPowerBox.PlaceholderText = "1.5"
+    DashPowerBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+    DashPowerBox.Font = Enum.Font.GothamBold
+    DashPowerBox.TextSize = 12
+    Instance.new("UICorner", DashPowerBox).CornerRadius = UDim.new(0, 5)
+    Instance.new("UIStroke", DashPowerBox).Color = Color3.fromRGB(60, 60, 70)
+
+    DashPowerBox.FocusLost:Connect(function()
+        local val = tonumber((DashPowerBox.Text:gsub(",", ".")))
+        if val and val >= 1 then
+            dashSpeedMult = math.clamp(val, 1, 2.5)
+            DashPowerBox.Text = tostring(dashSpeedMult)
+        else
+            DashPowerBox.Text = tostring(dashSpeedMult)
+        end
+    end)
+
+    -- Короткое плавное ускорение без заморозки в конце
+    local function triggerSmoothDash()
+        if isDashingNow or not dashBoostEnabled then return end
+        local char = LocalPlayer.Character
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        if not root then return end
+
+        isDashingNow = true
+        task.spawn(function()
+            local t0 = tick()
+            local lastPos = root.Position
+            local boostGain = (dashSpeedMult - 1) * 0.32
+
+            -- Работает только первые 0.14 сек самого рывка
+            while dashBoostEnabled and (tick() - t0) < 0.14 and root and root.Parent do
+                local dt = RunService.RenderStepped:Wait()
+                local curPos = root.Position
+                local delta = Vector3.new(curPos.X - lastPos.X, 0, curPos.Z - lastPos.Z)
+
+                -- Усиливаем только если игра сама реально сдвигает персонажа быстрее бега
+                if dt > 0 and (delta.Magnitude / dt) > 35 and boostGain > 0 then
+                    root.CFrame = root.CFrame + (delta * boostGain)
+                end
+                lastPos = root.Position
+            end
+
+            -- Короткая пауза, чтобы один рывок не сработал дважды
+            task.wait(0.2)
+            isDashingNow = false
+        end)
+    end
+
+    local function bindDashAnim(char)
+        if dashAnimConn then
+            dashAnimConn:Disconnect()
+            dashAnimConn = nil
+        end
+        if not char then return end
+        local hum = char:WaitForChild("Humanoid", 5)
+        local animator = hum and hum:WaitForChild("Animator", 5)
+        if not animator then return end
+
+        dashAnimConn = animator.AnimationPlayed:Connect(function(track)
+            if not dashBoostEnabled then return end
+            local id = track.Animation and track.Animation.AnimationId or ""
+            if id:find(DASH_ANIM_ID) then
+                pcall(function()
+                    track:AdjustSpeed(dashSpeedMult)
+                end)
+                triggerSmoothDash()
+            end
+        end)
+    end
+
+    local function stopDashBoost()
+        dashBoostEnabled = false
+        isDashingNow = false
+        if dashVfxConn then dashVfxConn:Disconnect(); dashVfxConn = nil end
+        if dashAnimConn then dashAnimConn:Disconnect(); dashAnimConn = nil end
+        if dashCharConn then dashCharConn:Disconnect(); dashCharConn = nil end
+    end
+
+    local function startDashBoost()
+        stopDashBoost()
+        dashBoostEnabled = true
+
+        if LocalPlayer.Character then
+            bindDashAnim(LocalPlayer.Character)
+        end
+        dashCharConn = LocalPlayer.CharacterAdded:Connect(function(newChar)
+            if dashBoostEnabled then
+                bindDashAnim(newChar)
+            end
+        end)
+
+        -- Страховочный триггер только по дыму рывка CSpurtSmoke у ног
+        local vfxFolder = Workspace:FindFirstChild("VFX")
+        if vfxFolder then
+            dashVfxConn = vfxFolder.ChildAdded:Connect(function(child)
+                if not dashBoostEnabled or isDashingNow then return end
+                if child.Name == "CSpurtSmoke" then
+                    local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+                    if not root then return end
+                    task.wait()
+                    for _, p in ipairs(child:GetDescendants()) do
+                        if p:IsA("BasePart") then
+                            if (p.Position - root.Position).Magnitude < 10 then
+                                triggerSmoothDash()
+                            end
+                            break
+                        end
+                    end
+                end
+            end)
+        end
+    end
+
+    DashToggle.MouseButton1Click:Connect(function()
+        if not dashBoostEnabled then
+            startDashBoost()
+            DashToggle.Text = "Вкл"
+            DashTitle.TextColor3 = Color3.fromRGB(235, 55, 55)
+            TweenService:Create(DashToggle, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(45, 160, 75)}):Play()
+        else
+            stopDashBoost()
+            DashToggle.Text = "Выкл"
+            DashTitle.TextColor3 = Color3.fromRGB(235, 235, 240)
+            TweenService:Create(DashToggle, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(55, 55, 65)}):Play()
+        end
+    end)
+end
+-- =====================================================================
+-- [БЛОК 27] Вкладка Player — Real BackDash Escape (Строго 1 дэш)
+-- =====================================================================
+do
+    local escapeEnabled = false
+    local escapeAttrConn = nil
+    local escapeCharConn = nil
+    local lastSimulatedDash = 0
+    local isSimulatingDash = false
+    local DASH_COOLDOWN = 2.5
+    local BACK_DASH_ANIM_ID = "rbxassetid://13450639691"
+    local ACTION_NAME = "KatenBlockDuplicateDash"
+    local CAS = game:GetService("ContextActionService")
+
+    local EscapeCard = Instance.new("Frame", pages["Player"])
+    EscapeCard.Size = UDim2.new(1, -4, 0, 48)
+    EscapeCard.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+    Instance.new("UICorner", EscapeCard).CornerRadius = UDim.new(0, 6)
+    Instance.new("UIStroke", EscapeCard).Color = Color3.fromRGB(45, 45, 55)
+
+    local EscapeTitle = Instance.new("TextLabel", EscapeCard)
+    EscapeTitle.Size = UDim2.new(1, -130, 1, 0)
+    EscapeTitle.Position = UDim2.new(0, 14, 0, 0)
+    EscapeTitle.BackgroundTransparency = 1
+    EscapeTitle.Text = "BackDash Escape (In Stun)"
+    EscapeTitle.TextColor3 = Color3.fromRGB(235, 235, 240)
+    EscapeTitle.Font = Enum.Font.GothamBold
+    EscapeTitle.TextSize = 14
+    EscapeTitle.TextXAlignment = Enum.TextXAlignment.Left
+
+    local EscapeToggle = Instance.new("TextButton", EscapeCard)
+    EscapeToggle.Size = UDim2.new(0, 105, 0, 30)
+    EscapeToggle.Position = UDim2.new(1, -117, 0.5, -15)
+    EscapeToggle.BackgroundColor3 = Color3.fromRGB(55, 55, 65)
+    EscapeToggle.Text = "Выкл"
+    EscapeToggle.TextColor3 = Color3.fromRGB(255, 255, 255)
+    EscapeToggle.Font = Enum.Font.GothamBold
+    EscapeToggle.TextSize = 12
+    Instance.new("UICorner", EscapeToggle).CornerRadius = UDim.new(0, 6)
+
+    local function spawnDashSmokeEffect(pos)
+        local p = Instance.new("Part")
+        p.Size = Vector3.new(1.5, 0.4, 1.5)
+        p.Position = pos - Vector3.new(0, 2.5, 0)
+        p.Anchored = true
+        p.CanCollide = false
+        p.Material = Enum.Material.SmoothPlastic
+        p.Color = Color3.fromRGB(220, 225, 235)
+        p.Transparency = 0.35
+        p.Shape = Enum.PartType.Ball
+        p.Parent = Workspace
+
+        local tw = TweenService:Create(p, TweenInfo.new(0.26, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+            Size = Vector3.new(4.2, 1.2, 4.2),
+            Transparency = 1
+        })
+        tw:Play()
+        game:GetService("Debris"):AddItem(p, 0.28)
+    end
+
+    local function playSimulatedBackDash(char)
+        if isSimulatingDash or (tick() - lastSimulatedDash) < DASH_COOLDOWN then return end
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if not root or not hum then return end
+
+        local curPrio = char:GetAttribute("DamagePriority") or 0
+        if curPrio == 200 then return end
+
+        isSimulatingDash = true
+        lastSimulatedDash = tick()
+
+        pcall(function()
+            char:SetAttribute("DamagePriority", 0)
+            char:SetAttribute("DamageOner", nil)
+        end)
+
+        local animator = hum:FindFirstChildOfClass("Animator")
+        if animator then
+            for _, t in ipairs(animator:GetPlayingAnimationTracks()) do
+                if t.Priority ~= Enum.AnimationPriority.Idle and t.Priority ~= Enum.AnimationPriority.Core then
+                    pcall(function() t:Stop(0.03) end)
+                end
+            end
+        end
+
+        pcall(function()
+            if animator then
+                local anim = Instance.new("Animation")
+                anim.AnimationId = BACK_DASH_ANIM_ID
+                local track = animator:LoadAnimation(anim)
+                track.Priority = Enum.AnimationPriority.Action4
+                track.Looped = false
+                track:Play(0.03)
+            end
+        end)
+
+        spawnDashSmokeEffect(root.Position)
+
+        task.spawn(function()
+            local duration = 0.24
+            local totalDist = 14
+            local t0 = tick()
+            local prevProgress = 0
+            local smokeStep = 0
+
+            local rayParams = RaycastParams.new()
+            rayParams.FilterDescendantsInstances = { char }
+            rayParams.FilterType = Enum.RaycastFilterType.Exclude
+
+            while escapeEnabled and (tick() - t0) < duration and root and root.Parent do
+                RunService.RenderStepped:Wait()
+
+                if (char:GetAttribute("DamagePriority") or 0) == 200 then
+                    break
+                end
+
+                local elapsed = tick() - t0
+                local alpha = math.clamp(elapsed / duration, 0, 1)
+                local eased = 1 - (1 - alpha) * (1 - alpha)
+                local stepDist = (eased - prevProgress) * totalDist
+                prevProgress = eased
+
+                if elapsed - smokeStep >= 0.08 then
+                    smokeStep = elapsed
+                    spawnDashSmokeEffect(root.Position)
+                end
+
+                local look = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
+                if look.Magnitude > 0.1 and stepDist > 0 then
+                    local backDir = -look.Unit
+                    local hit = Workspace:Raycast(root.Position, backDir * (stepDist + 1.5), rayParams)
+                    if not hit then
+                        root.CFrame = root.CFrame + (backDir * stepDist)
+                    else
+                        break
+                    end
+                end
+                root.AssemblyLinearVelocity = Vector3.new(0, root.AssemblyLinearVelocity.Y, 0)
+            end
+
+            isSimulatingDash = false
+        end)
+    end
+
+    local function bindSyncAttr(char)
+        if escapeAttrConn then escapeAttrConn:Disconnect(); escapeAttrConn = nil end
+        if not char then return end
+
+        -- Если игра сама сделала обычный дэш (prio == 200), синхронизируем кулдаун, чтобы не было второго рывка
+        escapeAttrConn = char.AttributeChanged:Connect(function(attr)
+            if attr == "DamagePriority" and (char:GetAttribute("DamagePriority") or 0) == 200 then
+                lastSimulatedDash = tick()
+            end
+        end)
+    end
+
+    local function stopEscape()
+        escapeEnabled = false
+        isSimulatingDash = false
+        pcall(function() CAS:UnbindAction(ACTION_NAME) end)
+        if escapeAttrConn then escapeAttrConn:Disconnect(); escapeAttrConn = nil end
+        if escapeCharConn then escapeCharConn:Disconnect(); escapeCharConn = nil end
+    end
+
+    local function startEscape()
+        stopEscape()
+        escapeEnabled = true
+
+        if LocalPlayer.Character then
+            bindSyncAttr(LocalPlayer.Character)
+        end
+        escapeCharConn = LocalPlayer.CharacterAdded:Connect(function(newChar)
+            if escapeEnabled then
+                bindSyncAttr(newChar)
+            end
+        end)
+
+        -- Перехватываем клавишу Q в стане: запускаем наш дэш и блокируем передачу Q в скрипт игры (Sink)
+        CAS:BindActionAtPriority(ACTION_NAME, function(_, inputState)
+            if not escapeEnabled or UserInputService:GetFocusedTextBox() then
+                return Enum.ContextActionResult.Pass
+            end
+            if inputState == Enum.UserInputState.Begin then
+                local char = LocalPlayer.Character
+                if char then
+                    local prio = char:GetAttribute("DamagePriority") or 0
+                    local owner = char:GetAttribute("DamageOner")
+                    if (prio > 0 and prio < 200) or owner ~= nil then
+                        playSimulatedBackDash(char)
+                        return Enum.ContextActionResult.Sink
+                    end
+                end
+            end
+            return Enum.ContextActionResult.Pass
+        end, false, Enum.ContextActionPriority.High.Value + 500, Enum.KeyCode.Q)
+    end
+
+    EscapeToggle.MouseButton1Click:Connect(function()
+        if not escapeEnabled then
+            startEscape()
+            EscapeToggle.Text = "Вкл"
+            EscapeTitle.TextColor3 = Color3.fromRGB(235, 55, 55)
+            TweenService:Create(EscapeToggle, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(45, 160, 75)}):Play()
+        else
+            stopEscape()
+            EscapeToggle.Text = "Выкл"
+            EscapeTitle.TextColor3 = Color3.fromRGB(235, 235, 240)
+            TweenService:Create(EscapeToggle, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(55, 55, 65)}):Play()
         end
     end)
 end
