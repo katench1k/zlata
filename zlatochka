@@ -2974,3 +2974,205 @@ do
         end
     end)
 end
+-- =====================================================================
+-- [БЛОК 19] Вкладка Visual — Mihawk Yoru (Меч Михоука из One Piece)
+-- =====================================================================
+do
+    local YoruCard = Instance.new("Frame", pages["Visual"])
+    YoruCard.Size = UDim2.new(1, -4, 0, 48)
+    YoruCard.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+    Instance.new("UICorner", YoruCard).CornerRadius = UDim.new(0, 6)
+    Instance.new("UIStroke", YoruCard).Color = Color3.fromRGB(45, 45, 55)
+
+    local YoruTitle = Instance.new("TextLabel", YoruCard)
+    YoruTitle.Size = UDim2.new(1, -130, 1, 0)
+    YoruTitle.Position = UDim2.new(0, 14, 0, 0)
+    YoruTitle.BackgroundTransparency = 1
+    YoruTitle.Text = "Mihawk Yoru"
+    YoruTitle.TextColor3 = Color3.fromRGB(235, 235, 240)
+    YoruTitle.Font = Enum.Font.GothamBold
+    YoruTitle.TextSize = 14
+    YoruTitle.TextXAlignment = Enum.TextXAlignment.Left
+
+    local YoruToggle = Instance.new("TextButton", YoruCard)
+    YoruToggle.Size = UDim2.new(0, 105, 0, 30)
+    YoruToggle.Position = UDim2.new(1, -117, 0.5, -15)
+    YoruToggle.BackgroundColor3 = Color3.fromRGB(55, 55, 65)
+    YoruToggle.Text = "Выкл"
+    YoruToggle.TextColor3 = Color3.fromRGB(255, 255, 255)
+    YoruToggle.Font = Enum.Font.GothamBold
+    YoruToggle.TextSize = 12
+    Instance.new("UICorner", YoruToggle).CornerRadius = UDim.new(0, 6)
+
+    local yoruEnabled = false
+    local yoruConn = nil
+    local hiddenWeaponParts = {}
+
+    local function createPart(parent, name, size, color, material, shape)
+        local p = Instance.new("Part")
+        p.Name = name
+        p.Size = size
+        p.Color = color
+        p.Material = material or Enum.Material.SmoothPlastic
+        p.Shape = shape or Enum.PartType.Block
+        p.CanCollide = false
+        p.CanQuery = false
+        p.CanTouch = false
+        p.Massless = true
+        p.Parent = parent
+        return p
+    end
+
+    local function weldParts(p0, p1, c0)
+        local w = Instance.new("Weld")
+        w.Part0 = p0
+        w.Part1 = p1
+        w.C0 = c0 or CFrame.new()
+        w.Parent = p1
+        return w
+    end
+
+    local function buildYoruModel(targetHandle)
+        if targetHandle:FindFirstChild("KatenYoruModel") then return end
+
+        local model = Instance.new("Model")
+        model.Name = "KatenYoruModel"
+        model.Parent = targetHandle
+
+        local goldColor = Color3.fromRGB(235, 185, 45)
+        local darkBladeColor = Color3.fromRGB(16, 16, 20)
+        local gemCyan = Color3.fromRGB(45, 230, 180)
+        local gemRed = Color3.fromRGB(215, 40, 55)
+        local gripColor = Color3.fromRGB(32, 24, 38)
+
+        -- 1. Рукоять (Grip)
+        local grip = createPart(model, "Grip", Vector3.new(0.24, 1.5, 0.24), gripColor, Enum.Material.Fabric)
+        weldParts(targetHandle, grip, CFrame.new(0, -0.2, 0))
+
+        -- Навершие рукояти (Pommel)
+        local pommel = createPart(model, "Pommel", Vector3.new(0.36, 0.36, 0.36), goldColor, Enum.Material.Metal, Enum.PartType.Ball)
+        weldParts(grip, pommel, CFrame.new(0, -0.82, 0))
+
+        -- 2. Массивная золотая гарда-крест (Crossguard)
+        local guardMain = createPart(model, "GuardMain", Vector3.new(0.34, 0.35, 2.35), goldColor, Enum.Material.Metal)
+        weldParts(grip, guardMain, CFrame.new(0, 0.85, 0))
+
+        local guardVert = createPart(model, "GuardVert", Vector3.new(0.36, 0.75, 0.55), goldColor, Enum.Material.Metal)
+        weldParts(grip, guardVert, CFrame.new(0, 0.85, 0))
+
+        -- Драгоценные камни на гарде
+        local gemCenter = createPart(model, "GemCenter", Vector3.new(0.4, 0.28, 0.28), gemCyan, Enum.Material.Neon, Enum.PartType.Ball)
+        weldParts(guardMain, gemCenter, CFrame.new(0, 0, 0))
+
+        local gemLeft = createPart(model, "GemLeft", Vector3.new(0.38, 0.18, 0.18), gemRed, Enum.Material.Neon, Enum.PartType.Ball)
+        weldParts(guardMain, gemLeft, CFrame.new(0, 0, 0.85))
+
+        local gemRight = createPart(model, "GemRight", Vector3.new(0.38, 0.18, 0.18), gemRed, Enum.Material.Neon, Enum.PartType.Ball)
+        weldParts(guardMain, gemRight, CFrame.new(0, 0, -0.85))
+
+        -- 3. Длинный чёрный изогнутый клинок (Кокуто Ёру)
+        local bladeLower = createPart(model, "BladeLower", Vector3.new(0.12, 3.4, 0.52), darkBladeColor, Enum.Material.Metal)
+        weldParts(guardMain, bladeLower, CFrame.new(0, 1.85, 0))
+
+        local bladeUpper = createPart(model, "BladeUpper", Vector3.new(0.11, 2.6, 0.48), darkBladeColor, Enum.Material.Metal)
+        weldParts(bladeLower, bladeUpper, CFrame.new(0, 2.85, -0.18) * CFrame.Angles(math.rad(7), 0, 0))
+
+        -- Заострённое остриё клинка
+        local bladeTip = createPart(model, "BladeTip", Vector3.new(0.1, 1.1, 0.36), darkBladeColor, Enum.Material.Metal)
+        weldParts(bladeUpper, bladeTip, CFrame.new(0, 1.65, -0.14) * CFrame.Angles(math.rad(14), 0, 0))
+
+        -- Тонкая изумрудная неоновая кромка вдоль лезвия
+        local edgeGlow = createPart(model, "EdgeGlow", Vector3.new(0.13, 5.8, 0.06), gemCyan, Enum.Material.Neon)
+        weldParts(bladeLower, edgeGlow, CFrame.new(0, 1.1, 0.25))
+    end
+
+    local function findWeaponHandle(char)
+        -- 1. Ищем активный Tool в руке
+        local tool = char:FindFirstChildOfClass("Tool")
+        if tool then
+            local handle = tool:FindFirstChild("Handle") or tool:FindFirstChildWhichIsA("BasePart")
+            if handle then return tool, handle end
+        end
+
+        -- 2. Ищем кастомную модель меча/катаны в персонаже (если игра не использует Tool)
+        for _, child in ipairs(char:GetChildren()) do
+            if child:IsA("Model") then
+                local n = child.Name:lower()
+                if n:find("sword") or n:find("katana") or n:find("blade") or n:find("weapon") then
+                    local part = child:FindFirstChild("Handle") or child.PrimaryPart or child:FindFirstChildWhichIsA("BasePart")
+                    if part then return child, part end
+                end
+            end
+        end
+        return nil, nil
+    end
+
+    local function applyYoruVisual()
+        local char = LocalPlayer.Character
+        if not char then return end
+
+        local weaponContainer, handle = findWeaponHandle(char)
+        if not weaponContainer or not handle then return end
+
+        -- Скрываем оригинальные части стандартной катаны
+        for _, obj in ipairs(weaponContainer:GetDescendants()) do
+            if obj:IsA("BasePart") and not obj:IsDescendantOf(handle:FindFirstChild("KatenYoruModel") or Instance.new("Folder")) then
+                if obj.Transparency < 1 then
+                    hiddenWeaponParts[obj] = obj.Transparency
+                    obj.Transparency = 1
+                end
+            end
+        end
+
+        buildYoruModel(handle)
+    end
+
+    local function stopYoru()
+        yoruEnabled = false
+        if yoruConn then
+            yoruConn:Disconnect()
+            yoruConn = nil
+        end
+
+        for part, origTrans in pairs(hiddenWeaponParts) do
+            if part and part.Parent then
+                part.Transparency = origTrans
+            end
+        end
+        hiddenWeaponParts = {}
+
+        local char = LocalPlayer.Character
+        if char then
+            for _, obj in ipairs(char:GetDescendants()) do
+                if obj.Name == "KatenYoruModel" then
+                    obj:Destroy()
+                end
+            end
+        end
+    end
+
+    local function startYoru()
+        stopYoru()
+        yoruEnabled = true
+        applyYoruVisual()
+        yoruConn = RunService.Heartbeat:Connect(function()
+            if yoruEnabled then
+                applyYoruVisual()
+            end
+        end)
+    end
+
+    YoruToggle.MouseButton1Click:Connect(function()
+        if not yoruEnabled then
+            startYoru()
+            YoruToggle.Text = "Вкл"
+            YoruTitle.TextColor3 = Color3.fromRGB(235, 55, 55)
+            TweenService:Create(YoruToggle, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(45, 160, 75)}):Play()
+        else
+            stopYoru()
+            YoruToggle.Text = "Выкл"
+            YoruTitle.TextColor3 = Color3.fromRGB(235, 235, 240)
+            TweenService:Create(YoruToggle, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(55, 55, 65)}):Play()
+        end
+    end)
+end
