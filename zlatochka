@@ -2975,7 +2975,7 @@ do
     end)
 end
 -- =====================================================================
--- [БЛОК 19] Вкладка Visual — Mihawk Yoru (В руке + ношение на спине)
+-- [БЛОК 19] Вкладка Visual — Mihawk Yoru (Часть 1/2: UI и 3D-модель)
 -- =====================================================================
 do
     local YoruCard = Instance.new("Frame", pages["Visual"])
@@ -3032,7 +3032,6 @@ do
         return w
     end
 
-    -- Сборка самой модели меча Ёру (используется и для руки, и для спины)
     local function createYoruGeometry(parentPart, modelName, rootCFrame)
         if parentPart:FindFirstChild(modelName) then return end
 
@@ -3080,38 +3079,61 @@ do
         local bladeTip = createPart(model, "BladeTip", Vector3.new(0.10, 1.3, 0.50), darkBladeColor, Enum.Material.SmoothPlastic, Enum.PartType.Wedge)
         weldParts(mainBlade, bladeTip, CFrame.new(0, 3.05, 0) * CFrame.Angles(0, math.rad(180), 0))
     end
+-- =====================================================================
+-- [БЛОК 19] Вкладка Visual — Mihawk Yoru (Часть 2/2: Логика и кнопка)
+-- =====================================================================
+    local function isSwordInHand(char, bladeObj)
+        if not bladeObj then return false end
+        local rightHand = char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")
+        local leftHand = char:FindFirstChild("LeftHand") or char:FindFirstChild("Left Arm")
+        local torso = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
+
+        for _, joint in ipairs(char:GetDescendants()) do
+            if joint:IsA("Motor6D") or joint:IsA("Weld") or joint:IsA("WeldConstraint") then
+                if joint.Part1 == bladeObj or joint.Part0 == bladeObj then
+                    local other = (joint.Part1 == bladeObj) and joint.Part0 or joint.Part1
+                    if other and (other == rightHand or other == leftHand or other.Name == "Handle2") then
+                        if rightHand and (bladeObj.Position - rightHand.Position).Magnitude < 2.2 then
+                            return true
+                        end
+                    end
+                end
+            end
+        end
+
+        if rightHand and torso then
+            local distRight = (bladeObj.Position - rightHand.Position).Magnitude
+            local distTorso = (bladeObj.Position - torso.Position).Magnitude
+            if distRight < 1.8 and distRight < distTorso then
+                return true
+            end
+        end
+
+        return false
+    end
 
     local function applyYoruVisual()
         local char = LocalPlayer.Character
         if not char then return end
 
         local torso = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
-        local equippedTool = char:FindFirstChildOfClass("Tool")
-        local anyTool = equippedTool or LocalPlayer.Backpack:FindFirstChildOfClass("Tool")
+        local tool = char:FindFirstChildOfClass("Tool") or LocalPlayer.Backpack:FindFirstChildOfClass("Tool")
+        local bladeObj = nil
 
-        -- 1. Привязываем Ёру к клинку blade (чтобы при доставании меча он сразу был в руке)
-        if anyTool then
-            local content = anyTool:FindFirstChild("Content")
+        if tool then
+            local content = tool:FindFirstChild("Content")
             local weaponShow = content and content:FindFirstChild("WeaponShow")
             if weaponShow then
                 for _, obj in ipairs(weaponShow:GetDescendants()) do
                     if obj:IsA("BasePart") or obj:IsA("MeshPart") then
                         local n = obj.Name:lower()
                         if n == "blade" then
+                            bladeObj = obj
                             if obj.Transparency < 1 then
                                 hiddenParts[obj] = obj.Transparency
                                 obj.Transparency = 1
                             end
-                            local sz = obj.Size
-                            local baseOrient = CFrame.Angles(math.rad(180), 0, 0)
-                            if sz.Z >= sz.X and sz.Z >= sz.Y then
-                                baseOrient = CFrame.Angles(math.rad(90), 0, 0)
-                            elseif sz.X >= sz.Y and sz.X >= sz.Z then
-                                baseOrient = CFrame.Angles(0, 0, math.rad(90))
-                            end
-                            createYoruGeometry(obj, "KatenYoruHand", baseOrient * CFrame.new(0, -1.65, 0))
                         elseif n == "sheath" then
-                            -- Скрываем ножны на поясе
                             if obj.Transparency < 1 then
                                 hiddenParts[obj] = obj.Transparency
                                 obj.Transparency = 1
@@ -3122,19 +3144,38 @@ do
             end
         end
 
-        -- 2. Если меч сейчас НЕ в руке — вешаем Ёру на спину по диагонали
+        local inHand = isSwordInHand(char, bladeObj)
+
+        if bladeObj then
+            local handModel = bladeObj:FindFirstChild("KatenYoruHand")
+            if inHand then
+                if not handModel then
+                    local sz = bladeObj.Size
+                    local baseOrient = CFrame.Angles(math.rad(180), 0, 0)
+                    if sz.Z >= sz.X and sz.Z >= sz.Y then
+                        baseOrient = CFrame.Angles(math.rad(90), 0, 0)
+                    elseif sz.X >= sz.Y and sz.X >= sz.Z then
+                        baseOrient = CFrame.Angles(0, 0, math.rad(90))
+                    end
+                    createYoruGeometry(bladeObj, "KatenYoruHand", baseOrient * CFrame.new(0, -1.65, 0))
+                end
+            else
+                if handModel then
+                    handModel:Destroy()
+                end
+            end
+        end
+
         if torso then
             local backModel = torso:FindFirstChild("KatenYoruBack")
-            if not equippedTool then
+            if not inHand then
                 if not backModel then
-                    -- Крепим за спину (Z = +0.62), рукоять над правым плечом, клинок вниз-влево
                     local backCFrame = CFrame.new(0.85, 1.15, 0.62)
                         * CFrame.Angles(0, 0, math.rad(142))
                         * CFrame.Angles(0, math.rad(90), 0)
                     createYoruGeometry(torso, "KatenYoruBack", backCFrame)
                 end
             else
-                -- Когда меч достали в руку — убираем модель со спины
                 if backModel then
                     backModel:Destroy()
                 end
