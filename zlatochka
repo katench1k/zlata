@@ -2975,7 +2975,7 @@ do
     end)
 end
 -- =====================================================================
--- [БЛОК 19] Вкладка Visual — Mihawk Yoru (Исправленная плавная геометрия)
+-- [БЛОК 19] Вкладка Visual — Mihawk Yoru (Цельный ровный клинок)
 -- =====================================================================
 do
     local YoruCard = Instance.new("Frame", pages["Visual"])
@@ -3039,11 +3039,12 @@ do
         model.Name = "KatenYoruModel"
         model.Parent = bladePart
 
-        local goldColor = Color3.fromRGB(235, 185, 45)
-        local darkBladeColor = Color3.fromRGB(16, 16, 20)
-        local gemCyan = Color3.fromRGB(45, 230, 180)
-        local gemRed = Color3.fromRGB(215, 40, 55)
-        local gripColor = Color3.fromRGB(32, 24, 38)
+        -- Яркое золото без затемнения от Metal
+        local goldColor = Color3.fromRGB(255, 205, 55)
+        local darkBladeColor = Color3.fromRGB(14, 14, 18)
+        local gemCyan = Color3.fromRGB(45, 240, 185)
+        local gemRed = Color3.fromRGB(235, 45, 60)
+        local gripColor = Color3.fromRGB(38, 28, 45)
 
         local sz = bladePart.Size
         local baseOrient = CFrame.Angles(math.rad(180), 0, 0)
@@ -3053,47 +3054,42 @@ do
             baseOrient = CFrame.Angles(0, 0, math.rad(90))
         end
 
-        -- 1. Рукоять и навершие
-        local grip = createPart(model, "Grip", Vector3.new(0.22, 1.4, 0.22), gripColor, Enum.Material.Fabric)
+        -- 1. Рукоять (Grip)
+        local grip = createPart(model, "Grip", Vector3.new(0.22, 1.45, 0.22), gripColor, Enum.Material.SmoothPlastic)
         weldParts(bladePart, grip, baseOrient * CFrame.new(0, -1.65, 0))
 
-        local pommel = createPart(model, "Pommel", Vector3.new(0.34, 0.34, 0.34), goldColor, Enum.Material.Metal, Enum.PartType.Ball)
-        weldParts(grip, pommel, CFrame.new(0, -0.78, 0))
+        -- Золотое навершие на конце рукояти
+        local pommel = createPart(model, "Pommel", Vector3.new(0.36, 0.36, 0.36), goldColor, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+        weldParts(grip, pommel, CFrame.new(0, -0.8, 0))
 
-        -- 2. Золотая крестообразная гарда в плоскости лезвия
-        local guardMain = createPart(model, "GuardMain", Vector3.new(0.28, 0.32, 2.2), goldColor, Enum.Material.Metal)
-        weldParts(grip, guardMain, CFrame.new(0, 0.78, 0))
+        -- 2. Яркая золотая гарда-крест
+        local guardMain = createPart(model, "GuardMain", Vector3.new(0.30, 0.34, 2.35), goldColor, Enum.Material.SmoothPlastic)
+        weldParts(grip, guardMain, CFrame.new(0, 0.8, 0))
 
-        local guardVert = createPart(model, "GuardVert", Vector3.new(0.30, 0.72, 0.52), goldColor, Enum.Material.Metal)
+        local guardVert = createPart(model, "GuardVert", Vector3.new(0.32, 0.78, 0.56), goldColor, Enum.Material.SmoothPlastic)
         weldParts(guardMain, guardVert, CFrame.new(0, 0, 0))
 
-        -- Камни на гарде
-        local gemCenter = createPart(model, "GemCenter", Vector3.new(0.34, 0.26, 0.26), gemCyan, Enum.Material.Neon, Enum.PartType.Ball)
+        -- Инкрустация камнями на гарде
+        local gemCenter = createPart(model, "GemCenter", Vector3.new(0.36, 0.28, 0.28), gemCyan, Enum.Material.Neon, Enum.PartType.Ball)
         weldParts(guardMain, gemCenter, CFrame.new(0, 0, 0))
 
-        local gemLeft = createPart(model, "GemLeft", Vector3.new(0.32, 0.16, 0.16), gemRed, Enum.Material.Neon, Enum.PartType.Ball)
-        weldParts(guardMain, gemLeft, CFrame.new(0, 0, 0.8))
+        local gemLeft = createPart(model, "GemLeft", Vector3.new(0.34, 0.18, 0.18), gemRed, Enum.Material.Neon, Enum.PartType.Ball)
+        weldParts(guardMain, gemLeft, CFrame.new(0, 0, 0.85))
 
-        local gemRight = createPart(model, "GemRight", Vector3.new(0.32, 0.16, 0.16), gemRed, Enum.Material.Neon, Enum.PartType.Ball)
-        weldParts(guardMain, gemRight, CFrame.new(0, 0, -0.8))
+        local gemRight = createPart(model, "GemRight", Vector3.new(0.34, 0.18, 0.18), gemRed, Enum.Material.Neon, Enum.PartType.Ball)
+        weldParts(guardMain, gemRight, CFrame.new(0, 0, -0.85))
 
-        -- 3. Плавный изогнутый клинок без ступенек (изгиб назад по -Z, острая кромка спереди по +Z)
-        local seg1 = createPart(model, "BladeSeg1", Vector3.new(0.10, 2.6, 0.52), darkBladeColor, Enum.Material.Metal)
-        weldParts(guardMain, seg1, CFrame.new(0, 1.4, 0))
+        -- 3. Единый цельный чёрный клинок (без ступенек и разрывов)
+        local mainBlade = createPart(model, "MainBlade", Vector3.new(0.10, 4.8, 0.50), darkBladeColor, Enum.Material.SmoothPlastic)
+        weldParts(guardMain, mainBlade, CFrame.new(0, 2.5, 0))
 
-        local edge1 = createPart(model, "Edge1", Vector3.new(0.11, 2.6, 0.06), gemCyan, Enum.Material.Neon)
-        weldParts(seg1, edge1, CFrame.new(0, 0, 0.25))
+        -- Единая ровная неоновая кромка вдоль всего лезвия
+        local bladeEdge = createPart(model, "BladeEdge", Vector3.new(0.11, 4.8, 0.05), gemCyan, Enum.Material.Neon)
+        weldParts(mainBlade, bladeEdge, CFrame.new(0, 0, 0.24))
 
-        -- Плавный переход ко второй секции с небольшим наклоном (3.5 градуса) и перекрытием стыка
-        local seg2 = createPart(model, "BladeSeg2", Vector3.new(0.10, 2.2, 0.48), darkBladeColor, Enum.Material.Metal)
-        weldParts(seg1, seg2, CFrame.new(0, 2.25, -0.06) * CFrame.Angles(math.rad(3.5), 0, 0))
-
-        local edge2 = createPart(model, "Edge2", Vector3.new(0.11, 2.2, 0.06), gemCyan, Enum.Material.Neon)
-        weldParts(seg2, edge2, CFrame.new(0, 0, 0.23))
-
-        -- Остриё (клин с минимальным углом и перекрытием)
-        local tip = createPart(model, "BladeTip", Vector3.new(0.09, 1.3, 0.34), darkBladeColor, Enum.Material.Metal, Enum.PartType.Wedge)
-        weldParts(seg2, tip, CFrame.new(0, 1.65, -0.05) * CFrame.Angles(math.rad(4), math.rad(180), 0))
+        -- 4. Ровное скошенное остриё (Wedge) строго по ширине клинка
+        local bladeTip = createPart(model, "BladeTip", Vector3.new(0.10, 1.3, 0.50), darkBladeColor, Enum.Material.SmoothPlastic, Enum.PartType.Wedge)
+        weldParts(mainBlade, bladeTip, CFrame.new(0, 3.05, 0))
     end
 
     local function applyYoruVisual()
