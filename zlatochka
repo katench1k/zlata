@@ -7080,3 +7080,593 @@ do
         end
     end)
 end
+-- =====================================================================
+-- [БЛОК 39] Вкладка Visual — Heavenly Finisher (Огромный луч + Волна воздуха)
+-- =====================================================================
+do
+    local Debris = game:GetService("Debris")
+    local finisherEnabled = false
+    local trackedDeaths = {}
+
+    local FinCard = Instance.new("Frame", pages["Visual"])
+    FinCard.Size = UDim2.new(1, -4, 0, 48)
+    FinCard.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+    Instance.new("UICorner", FinCard).CornerRadius = UDim.new(0, 6)
+    Instance.new("UIStroke", FinCard).Color = Color3.fromRGB(45, 45, 55)
+
+    local FinTitle = Instance.new("TextLabel", FinCard)
+    FinTitle.Size = UDim2.new(1, -130, 1, 0)
+    FinTitle.Position = UDim2.new(0, 14, 0, 0)
+    FinTitle.BackgroundTransparency = 1
+    FinTitle.Text = "Heavenly Finisher"
+    FinTitle.TextColor3 = Color3.fromRGB(235, 235, 240)
+    FinTitle.Font = Enum.Font.GothamBold
+    FinTitle.TextSize = 14
+    FinTitle.TextXAlignment = Enum.TextXAlignment.Left
+
+    local FinBtn = Instance.new("TextButton", FinCard)
+    FinBtn.Size = UDim2.new(0, 105, 0, 30)
+    FinBtn.Position = UDim2.new(1, -117, 0.5, -15)
+    FinBtn.BackgroundColor3 = Color3.fromRGB(55, 55, 65)
+    FinBtn.Text = "Выкл"
+    FinBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    FinBtn.Font = Enum.Font.GothamBold
+    FinBtn.TextSize = 12
+    Instance.new("UICorner", FinBtn).CornerRadius = UDim.new(0, 6)
+
+    local function makeFXPart(parent, shape, size, cf, col, mat, transp)
+        local p = Instance.new("Part")
+        if shape then p.Shape = shape end
+        p.Size = size
+        p.CFrame = cf
+        p.Color = col
+        p.Material = mat
+        p.Transparency = transp or 0
+        p.Anchored = true
+        p.CanCollide = false
+        p.CanQuery = false
+        p.CastShadow = false
+        p.Parent = parent
+        return p
+    end
+
+    local function triggerHeavenlyFinisher(pos)
+        local finFolder = Instance.new("Folder", Workspace)
+        finFolder.Name = "KatenHeavenlyFinisher"
+
+        local brightYellow = Color3.fromRGB(255, 235, 45)
+        local pureWhite    = Color3.fromRGB(255, 253, 240)
+        local airTint      = Color3.fromRGB(225, 242, 255)
+
+        local groundPos = pos - Vector3.new(0, 2.5, 0)
+        local beamHeight = 320
+        local beamCF = CFrame.new(groundPos + Vector3.new(0, beamHeight / 2, 0)) * CFrame.Angles(0, 0, math.rad(90))
+
+        -- 1. ОГРОМНЫЙ ЛУЧ С НЕБА (3 слоя: белое ядро, золотой столб, внешний ореол)
+        local coreBeam  = makeFXPart(finFolder, Enum.PartType.Cylinder, Vector3.new(beamHeight, 7, 7), beamCF, pureWhite, Enum.Material.Neon, 0)
+        local midBeam   = makeFXPart(finFolder, Enum.PartType.Cylinder, Vector3.new(beamHeight, 15, 15), beamCF, brightYellow, Enum.Material.Neon, 0.25)
+        local outerBeam = makeFXPart(finFolder, Enum.PartType.Cylinder, Vector3.new(beamHeight, 26, 26), beamCF, pureWhite, Enum.Material.Neon, 0.65)
+
+        -- Вспышка в точке удара луча
+        local flashSphere = makeFXPart(finFolder, Enum.PartType.Ball, Vector3.new(10, 10, 10), CFrame.new(groundPos + Vector3.new(0, 2, 0)), pureWhite, Enum.Material.Neon, 0.1)
+
+        -- Искры в точке падения луча
+        local pe = Instance.new("ParticleEmitter", flashSphere)
+        pe.Color = ColorSequence.new(pureWhite, brightYellow)
+        pe.LightEmission = 1
+        pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.8), NumberSequenceKeypoint.new(1, 0) })
+        pe.Lifetime = NumberRange.new(1.2, 2.2)
+        pe.Speed = NumberRange.new(25, 55)
+        pe.SpreadAngle = Vector2.new(85, 85)
+        pe:Emit(70)
+
+        TweenService:Create(coreBeam, TweenInfo.new(1.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+            Transparency = 1, Size = Vector3.new(beamHeight, 0.5, 0.5)
+        }):Play()
+        TweenService:Create(midBeam, TweenInfo.new(1.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+            Transparency = 1, Size = Vector3.new(beamHeight, 32, 32)
+        }):Play()
+        TweenService:Create(outerBeam, TweenInfo.new(1.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+            Transparency = 1, Size = Vector3.new(beamHeight, 48, 48)
+        }):Play()
+        TweenService:Create(flashSphere, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+            Transparency = 1, Size = Vector3.new(45, 45, 45)
+        }):Play()
+
+        -- 2. ОГРОМНАЯ ВОЛНА ВОЗДУХА НА ВСЮ КАРТУ (после удара луча)
+        task.delay(0.18, function()
+            if not finFolder.Parent then return end
+
+            local waveCF = CFrame.new(groundPos + Vector3.new(0, 1.5, 0)) * CFrame.Angles(0, 0, math.rad(90))
+            -- Основной плотный фронт воздушной волны по земле на всю карту (550 стадов)
+            local airWaveMain = makeFXPart(finFolder, Enum.PartType.Cylinder, Vector3.new(3.5, 12, 12), waveCF, airTint, Enum.Material.ForceField, 0.25)
+            -- Вторая светящаяся кромка воздуха
+            local airWaveEdge = makeFXPart(finFolder, Enum.PartType.Cylinder, Vector3.new(1.2, 14, 14), waveCF, pureWhite, Enum.Material.Neon, 0.55)
+            -- Полупрозрачный купол ударной волны воздуха
+            local airDome = makeFXPart(finFolder, Enum.PartType.Ball, Vector3.new(16, 10, 16), CFrame.new(groundPos), airTint, Enum.Material.ForceField, 0.45)
+
+            TweenService:Create(airWaveMain, TweenInfo.new(1.85, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), {
+                Size = Vector3.new(5.0, 560, 560),
+                Transparency = 1
+            }):Play()
+
+            TweenService:Create(airWaveEdge, TweenInfo.new(1.75, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), {
+                Size = Vector3.new(1.5, 560, 560),
+                Transparency = 1
+            }):Play()
+
+            TweenService:Create(airDome, TweenInfo.new(1.65, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), {
+                Size = Vector3.new(520, 180, 520),
+                Transparency = 1
+            }):Play()
+        end)
+
+        Debris:AddItem(finFolder, 3.0)
+    end
+
+    task.spawn(function()
+        while task.wait(0.2) do
+            if finisherEnabled and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+                local myPos = LocalPlayer.Character.HumanoidRootPart.Position
+                for _, plr in ipairs(Players:GetPlayers()) do
+                    if plr ~= LocalPlayer and plr.Character then
+                        local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+                        local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
+                        if hum and hrp and hum.Health <= 0 and not trackedDeaths[plr.Character] then
+                            trackedDeaths[plr.Character] = true
+                            if (hrp.Position - myPos).Magnitude <= 85 then
+                                triggerHeavenlyFinisher(hrp.Position)
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end)
+
+    FinBtn.MouseButton1Click:Connect(function()
+        finisherEnabled = not finisherEnabled
+        if finisherEnabled then
+            FinBtn.Text = "Вкл"
+            FinTitle.TextColor3 = Color3.fromRGB(235, 55, 55)
+            TweenService:Create(FinBtn, TweenInfo.new(0.2), { BackgroundColor3 = Color3.fromRGB(45, 160, 75) }):Play()
+        else
+            FinBtn.Text = "Выкл"
+            FinTitle.TextColor3 = Color3.fromRGB(235, 235, 240)
+            TweenService:Create(FinBtn, TweenInfo.new(0.2), { BackgroundColor3 = Color3.fromRGB(55, 55, 65) }):Play()
+        end
+    end)
+end
+-- =====================================================================
+-- [БЛОК 40] Вкладка Visual — Hellfire Finisher (Часть 1/4: Основа и UI)
+-- =====================================================================
+do
+    local Lighting = game:GetService("Lighting")
+    local Debris = game:GetService("Debris")
+    local UserInputService = game:GetService("UserInputService")
+
+    local hellFinisherEnabled = false
+    local finCooldown = {}
+    local activeSkyEffects = 0
+    local globalSavedSky = {}
+
+    local HellFinCard = Instance.new("Frame", pages["Visual"])
+    HellFinCard.Size = UDim2.new(1, -4, 0, 48)
+    HellFinCard.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+    Instance.new("UICorner", HellFinCard).CornerRadius = UDim.new(0, 6)
+    Instance.new("UIStroke", HellFinCard).Color = Color3.fromRGB(45, 45, 55)
+
+    local HellFinTitle = Instance.new("TextLabel", HellFinCard)
+    HellFinTitle.Size = UDim2.new(1, -185, 1, 0)
+    HellFinTitle.Position = UDim2.new(0, 14, 0, 0)
+    HellFinTitle.BackgroundTransparency = 1
+    HellFinTitle.Text = "Hellfire Finisher"
+    HellFinTitle.TextColor3 = Color3.fromRGB(235, 235, 240)
+    HellFinTitle.Font = Enum.Font.GothamBold
+    HellFinTitle.TextSize = 14
+    HellFinTitle.TextXAlignment = Enum.TextXAlignment.Left
+
+    local TestZeroBtn = Instance.new("TextButton", HellFinCard)
+    TestZeroBtn.Size = UDim2.new(0, 48, 0, 30)
+    TestZeroBtn.Position = UDim2.new(1, -171, 0.5, -15)
+    TestZeroBtn.BackgroundColor3 = Color3.fromRGB(45, 110, 210)
+    TestZeroBtn.Text = "[0]"
+    TestZeroBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    TestZeroBtn.Font = Enum.Font.GothamBold
+    TestZeroBtn.TextSize = 12
+    Instance.new("UICorner", TestZeroBtn).CornerRadius = UDim.new(0, 6)
+
+    local HellFinBtn = Instance.new("TextButton", HellFinCard)
+    HellFinBtn.Size = UDim2.new(0, 105, 0, 30)
+    HellFinBtn.Position = UDim2.new(1, -117, 0.5, -15)
+    HellFinBtn.BackgroundColor3 = Color3.fromRGB(55, 55, 65)
+    HellFinBtn.Text = "Выкл"
+    HellFinBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    HellFinBtn.Font = Enum.Font.GothamBold
+    HellFinBtn.TextSize = 12
+    Instance.new("UICorner", HellFinBtn).CornerRadius = UDim.new(0, 6)
+
+    local function makeHellPart(parent, shape, size, cf, col, mat, transp)
+        local p = Instance.new("Part")
+        if shape then p.Shape = shape end
+        p.Size = size
+        p.CFrame = cf
+        p.Color = col
+        p.Material = mat
+        p.Transparency = transp or 0
+        p.Anchored = true
+        p.CanCollide = false
+        p.CanQuery = false
+        p.CastShadow = false
+        p.Parent = parent
+        return p
+    end
+
+    local function spawnRedLightning(parent, targetGround)
+        local segs = 6
+        local curPos = targetGround + Vector3.new(math.random(-35, 35), 180, math.random(-35, 35))
+        for i = 1, segs do
+            local nextPos = curPos:Lerp(targetGround, i / segs) + Vector3.new(math.random(-10, 10), 0, math.random(-10, 10))
+            if i == segs then nextPos = targetGround end
+            local dist = (nextPos - curPos).Magnitude
+            local bolt = makeHellPart(parent, nil, Vector3.new(1.8, 1.8, dist), CFrame.lookAt(curPos, nextPos) * CFrame.new(0, 0, -dist / 2), Color3.fromRGB(255, 40, 40), Enum.Material.Neon, 0)
+            TweenService:Create(bolt, TweenInfo.new(0.28), { Transparency = 1, Size = Vector3.new(0.2, 0.2, dist) }):Play()
+            Debris:AddItem(bolt, 0.3)
+            curPos = nextPos
+        end
+    end
+-- =====================================================================
+-- [БЛОК 40] Вкладка Visual — Hellfire Finisher (Часть 2/4: Гигантский Шар)
+-- =====================================================================
+    local function triggerHellfireFinisher(pos)
+        local hellFolder = Instance.new("Folder", Workspace)
+        hellFolder.Name = "KatenHellfireCataclysm"
+
+        local brightRed   = Color3.fromRGB(255, 15, 15)
+        local crimsonGlow = Color3.fromRGB(255, 65, 30)
+        local darkCoreCol = Color3.fromRGB(18, 0, 4)
+
+        local groundPos    = pos - Vector3.new(0, 2.5, 0)
+        local chargeCenter = pos + Vector3.new(0, 24, 0)
+
+        -- Один гигантский шар (увеличен в 2 раза: до 180 стадов)
+        local blackCore  = makeHellPart(hellFolder, Enum.PartType.Ball, Vector3.new(6, 6, 6), CFrame.new(chargeCenter), darkCoreCol, Enum.Material.Neon, 0)
+        local redOrb     = makeHellPart(hellFolder, Enum.PartType.Ball, Vector3.new(8, 8, 8), CFrame.new(chargeCenter), brightRed, Enum.Material.Neon, 0.15)
+        local plasmaAura = makeHellPart(hellFolder, Enum.PartType.Ball, Vector3.new(10, 10, 10), CFrame.new(chargeCenter), crimsonGlow, Enum.Material.ForceField, 0.1)
+
+        local chargePE = Instance.new("ParticleEmitter", redOrb)
+        chargePE.Color = ColorSequence.new(crimsonGlow, brightRed)
+        chargePE.LightEmission = 1
+        chargePE.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.6), NumberSequenceKeypoint.new(1, 0) })
+        chargePE.Lifetime = NumberRange.new(0.5, 0.9)
+        chargePE.Rate = 140
+        chargePE.Speed = NumberRange.new(-55, -22)
+        chargePE.SpreadAngle = Vector2.new(180, 180)
+
+        local exploded = false
+        local worldWaveRing, worldWaveEdge, worldDome, blastFlash, orbitRing1, orbitRing2, ashHolder
+        local shards, geysers = {}, {}
+        local savedSkyData = {}
+        local ccEffect, redSkyObj
+        local lastBoltTime = 0
+
+        local startTime = tick()
+        local mainConn
+        mainConn = RunService.RenderStepped:Connect(function()
+            local elapsed = tick() - startTime
+
+            if elapsed >= 8.0 then
+                mainConn:Disconnect()
+                pcall(function()
+                    if ccEffect then ccEffect:Destroy() end
+                    if redSkyObj then redSkyObj:Destroy() end
+                    if savedSkyData.oldSky then savedSkyData.oldSky.Parent = Lighting end
+                    if savedSkyData.amb then Lighting.Ambient = savedSkyData.amb end
+                    if savedSkyData.outAmb then Lighting.OutdoorAmbient = savedSkyData.outAmb end
+                    if savedSkyData.fogC then Lighting.FogColor = savedSkyData.fogC end
+                    if savedSkyData.fogE then Lighting.FogEnd = savedSkyData.fogE end
+                    local atmo = Lighting:FindFirstChildOfClass("Atmosphere")
+                    if atmo and savedSkyData.atmoC then
+                        atmo.Color = savedSkyData.atmoC
+                        atmo.Decay = savedSkyData.atmoDec
+                        atmo.Density = savedSkyData.atmoDens
+                    end
+                end)
+                if hellFolder and hellFolder.Parent then
+                    hellFolder:Destroy()
+                end
+                return
+            end
+
+            if elapsed < 2.2 then
+                local a1 = elapsed / 2.2
+                local e1 = a1 * a1
+                local curCenter = pos + Vector3.new(0, 10 + 38 * e1, 0)
+                blackCore.CFrame  = CFrame.new(curCenter)
+                redOrb.CFrame     = CFrame.new(curCenter)
+                plasmaAura.CFrame = CFrame.new(curCenter)
+
+                blackCore.Size  = Vector3.new(6 + 116 * e1, 6 + 116 * e1, 6 + 116 * e1)
+                redOrb.Size     = Vector3.new(8 + 148 * e1, 8 + 148 * e1, 8 + 148 * e1)
+                plasmaAura.Size = Vector3.new(10 + 176 * e1, 10 + 176 * e1, 10 + 176 * e1)
+            else
+-- =====================================================================
+-- [БЛОК 40] Вкладка Visual — Hellfire Finisher (Часть 3/4: Волна 3000)
+-- =====================================================================
+                if not exploded then
+                    exploded = true
+                    chargePE.Enabled = false
+
+                    blackCore.Transparency, redOrb.Transparency, plasmaAura.Transparency = 1, 1, 1
+                    local blastPos = pos + Vector3.new(0, 48, 0)
+
+                    blastFlash = makeHellPart(hellFolder, Enum.PartType.Ball, Vector3.new(180, 180, 180), CFrame.new(blastPos), brightRed, Enum.Material.Neon, 0)
+
+                    local blastPE = Instance.new("ParticleEmitter", blastFlash)
+                    blastPE.Color = ColorSequence.new(crimsonGlow, brightRed)
+                    blastPE.LightEmission = 1
+                    blastPE.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2.2), NumberSequenceKeypoint.new(1, 0) })
+                    blastPE.Lifetime = NumberRange.new(2.5, 4.5)
+                    blastPE.Speed = NumberRange.new(100, 220)
+                    blastPE.SpreadAngle = Vector2.new(180, 180)
+                    blastPE:Emit(250)
+
+                    -- ОГРОМНАЯ КРАСНАЯ ВОЛНА НА 3000 СТАДОВ
+                    local waveCF = CFrame.new(groundPos + Vector3.new(0, 8, 0)) * CFrame.Angles(0, 0, math.rad(90))
+                    worldWaveRing = makeHellPart(hellFolder, Enum.PartType.Cylinder, Vector3.new(32, 140, 140), waveCF, brightRed, Enum.Material.Neon, 0.05)
+                    worldWaveEdge = makeHellPart(hellFolder, Enum.PartType.Cylinder, Vector3.new(16, 160, 160), waveCF, crimsonGlow, Enum.Material.ForceField, 0.05)
+                    worldDome     = makeHellPart(hellFolder, Enum.PartType.Ball, Vector3.new(160, 110, 160), CFrame.new(groundPos), brightRed, Enum.Material.ForceField, 0.05)
+
+                    orbitRing1 = makeHellPart(hellFolder, Enum.PartType.Cylinder, Vector3.new(5, 80, 80), CFrame.new(blastPos) * CFrame.Angles(math.rad(28), 0, math.rad(72)), brightRed, Enum.Material.Neon, 0.1)
+                    orbitRing2 = makeHellPart(hellFolder, Enum.PartType.Cylinder, Vector3.new(5, 80, 80), CFrame.new(blastPos) * CFrame.Angles(math.rad(-28), 0, math.rad(108)), crimsonGlow, Enum.Material.Neon, 0.1)
+
+                    for g = 1, 14 do
+                        local gAng = (g / 14) * math.pi * 2
+                        local gDist = 65 + (g % 2) * 45
+                        local gPos = groundPos + Vector3.new(math.cos(gAng) * gDist, 0, math.sin(gAng) * gDist)
+                        local gPart = makeHellPart(hellFolder, Enum.PartType.Cylinder, Vector3.new(14, 10, 10), CFrame.new(gPos + Vector3.new(0, 7, 0)) * CFrame.Angles(0, 0, math.rad(90)), (g % 2 == 0) and brightRed or crimsonGlow, Enum.Material.Neon, 0.15)
+                        table.insert(geysers, { part = gPart, base = gPos, maxH = math.random(95, 160) })
+                    end
+
+                    for i = 1, 36 do
+                        local ang = (i / 36) * math.pi * 2 + math.random() * 0.25
+                        local dir = Vector3.new(math.cos(ang) * math.random(120, 260), math.random(35, 140), math.sin(ang) * math.random(120, 260))
+                        local sh = makeHellPart(hellFolder, nil, Vector3.new(4.0, 11.0, 4.0), CFrame.new(blastPos), (i % 2 == 0) and brightRed or crimsonGlow, Enum.Material.Neon, 0)
+                        table.insert(shards, { part = sh, origin = blastPos, dir = dir })
+                    end
+
+                    ashHolder = makeHellPart(hellFolder, nil, Vector3.new(180, 1, 180), CFrame.new(blastPos + Vector3.new(0, 65, 0)), brightRed, Enum.Material.SmoothPlastic, 1)
+                    local ashPE = Instance.new("ParticleEmitter", ashHolder)
+                    ashPE.Color = ColorSequence.new(crimsonGlow, brightRed)
+                    ashPE.LightEmission = 1
+                    ashPE.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.8), NumberSequenceKeypoint.new(1, 0.1) })
+                    ashPE.Lifetime = NumberRange.new(2.5, 4.5)
+                    ashPE.Rate = 140
+                    ashPE.Speed = NumberRange.new(15, 30)
+                    ashPE.EmissionDirection = Enum.NormalId.Bottom
+                    ashPE.SpreadAngle = Vector2.new(30, 30)
+
+                    pcall(function()
+                        savedSkyData.amb = Lighting.Ambient
+                        savedSkyData.outAmb = Lighting.OutdoorAmbient
+                        savedSkyData.fogC = Lighting.FogColor
+                        savedSkyData.fogE = Lighting.FogEnd
+
+                        Lighting.Ambient = Color3.fromRGB(255, 15, 15)
+                        Lighting.OutdoorAmbient = Color3.fromRGB(255, 20, 20)
+                        Lighting.FogColor = Color3.fromRGB(210, 5, 5)
+                        Lighting.FogEnd = 850
+
+                        local atmo = Lighting:FindFirstChildOfClass("Atmosphere")
+                        if atmo then
+                            savedSkyData.atmoC = atmo.Color
+                            savedSkyData.atmoDec = atmo.Decay
+                            savedSkyData.atmoDens = atmo.Density
+                            atmo.Color = Color3.fromRGB(255, 15, 15)
+                            atmo.Decay = Color3.fromRGB(180, 0, 0)
+                            atmo.Density = 0.45
+                        end
+
+                        local oldSky = Lighting:FindFirstChildOfClass("Sky")
+                        if oldSky then
+                            savedSkyData.oldSky = oldSky
+                            oldSky.Parent = nil
+                        end
+
+                        redSkyObj = Instance.new("Sky", Lighting)
+                        redSkyObj.SkyboxBk = "rbxassetid://159454299"
+                        redSkyObj.SkyboxDn = "rbxassetid://159454296"
+                        redSkyObj.SkyboxFt = "rbxassetid://159454293"
+                        redSkyObj.SkyboxLf = "rbxassetid://159454286"
+                        redSkyObj.SkyboxRt = "rbxassetid://159454300"
+                        redSkyObj.SkyboxUp = "rbxassetid://159454288"
+                        redSkyObj.StarCount = 0
+
+                        ccEffect = Instance.new("ColorCorrectionEffect", Lighting)
+                        ccEffect.TintColor = Color3.fromRGB(255, 35, 35)
+                        ccEffect.Saturation = 0.75
+                        ccEffect.Contrast = 0.35
+                    end)
+                end
+
+                if elapsed - lastBoltTime >= 0.42 then
+                    lastBoltTime = elapsed
+                    local bAng = math.random() * math.pi * 2
+                    local bDist = math.random(30, 150)
+                    spawnRedLightning(hellFolder, groundPos + Vector3.new(math.cos(bAng) * bDist, 0, math.sin(bAng) * bDist))
+                end
+
+                local bProgress = math.clamp((elapsed - 2.2) / 5.8, 0, 1)
+                local waveEase = 1 - math.pow(1 - bProgress, 3)
+
+                if blastFlash then
+                    local fSize = 180 + 520 * waveEase
+                    blastFlash.Size = Vector3.new(fSize, fSize, fSize)
+                    blastFlash.Transparency = math.clamp(bProgress * 1.8, 0, 1)
+                end
+
+                if worldWaveRing then
+                    local wSize = 140 + 2860 * waveEase
+                    worldWaveRing.Size = Vector3.new(34, wSize, wSize)
+                    worldWaveRing.Transparency = math.clamp(0.05 + bProgress * 0.95, 0, 1)
+                end
+-- =====================================================================
+-- [БЛОК 40] Вкладка Visual — Hellfire Finisher (Часть 4/4: Все игроки)
+-- =====================================================================
+                if worldWaveEdge then
+                    local eSize = 160 + 2920 * waveEase
+                    worldWaveEdge.Size = Vector3.new(18, eSize, eSize)
+                    worldWaveEdge.Transparency = math.clamp(0.05 + bProgress * 0.95, 0, 1)
+                end
+
+                if worldDome then
+                    local dW = 160 + 2840 * waveEase
+                    local dH = 110 + 1150 * waveEase
+                    worldDome.Size = Vector3.new(dW, dH, dW)
+                    worldDome.Transparency = math.clamp(0.08 + bProgress * 0.92, 0, 1)
+                end
+
+                if orbitRing1 and orbitRing2 then
+                    local oSize = 80 + 920 * waveEase
+                    orbitRing1.Size = Vector3.new(5, oSize, oSize)
+                    orbitRing2.Size = Vector3.new(5, oSize, oSize)
+                    orbitRing1.CFrame = orbitRing1.CFrame * CFrame.Angles(0.03, 0, 0)
+                    orbitRing2.CFrame = orbitRing2.CFrame * CFrame.Angles(-0.03, 0, 0)
+                    orbitRing1.Transparency = math.clamp(0.1 + bProgress * 0.9, 0, 1)
+                    orbitRing2.Transparency = math.clamp(0.1 + bProgress * 0.9, 0, 1)
+                end
+
+                for _, g in ipairs(geysers) do
+                    local curH = 14 + g.maxH * math.sin(math.min(1, bProgress * 1.4) * math.pi * 0.8)
+                    g.part.Size = Vector3.new(curH, 10, 10)
+                    g.part.CFrame = CFrame.new(g.base + Vector3.new(0, curH / 2, 0)) * CFrame.Angles(0, 0, math.rad(90))
+                    g.part.Transparency = math.clamp(0.15 + bProgress * 0.85, 0, 1)
+                end
+
+                for _, s in ipairs(shards) do
+                    s.part.CFrame = CFrame.new(s.origin + s.dir * waveEase) * CFrame.Angles(bProgress * 9, bProgress * 7, bProgress * 8)
+                    s.part.Transparency = math.clamp(bProgress * 1.15, 0, 1)
+                end
+            end
+
+            local intensity = (elapsed < 2.2) and ((elapsed / 2.2) * 1.25) or (math.max(0, (1 - (elapsed - 2.2) / 5.8)) * 3.2)
+            local cam = Workspace.CurrentCamera
+            if cam and intensity > 0.01 then
+                cam.CFrame = cam.CFrame * CFrame.new(
+                    (math.random() - 0.5) * 2 * intensity,
+                    (math.random() - 0.5) * 2 * intensity,
+                    (math.random() - 0.5) * 2 * intensity
+                )
+            end
+        end)
+    end
+
+    local function runTestFinisher()
+        local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+        if not root then return end
+        local targetPos = (root.CFrame * CFrame.new(0, 0, -45)).Position
+        triggerHellfireFinisher(targetPos)
+    end
+
+    TestZeroBtn.MouseButton1Click:Connect(runTestFinisher)
+
+    UserInputService.InputBegan:Connect(function(inp, gpe)
+        if gpe then return end
+        if inp.KeyCode == Enum.KeyCode.Zero or inp.KeyCode == Enum.KeyCode.KeypadZero then
+            runTestFinisher()
+        end
+    end)
+
+    -- Универсальный запуск взрыва на любого игрока с защитой от спама
+    local function tryTriggerForPlayer(plr, pos)
+        if not hellFinisherEnabled or not pos then return end
+        if finCooldown[plr] and (tick() - finCooldown[plr]) < 4.5 then return end
+        finCooldown[plr] = tick()
+        triggerHellfireFinisher(pos)
+    end
+
+    -- Подключаем прямые события смерти/нокаута ко всем персонажам
+    local function hookCharacterDeath(plr, char)
+        if not char then return end
+        local hum = char:WaitForChild("Humanoid", 5)
+        local hrp = char:WaitForChild("HumanoidRootPart", 5)
+        if not hum or not hrp then return end
+
+        local lastValidPos = hrp.Position
+        local lastHp = hum.Health
+
+        hum.Died:Connect(function()
+            tryTriggerForPlayer(plr, hrp.Parent and hrp.Position or lastValidPos)
+        end)
+
+        hum.HealthChanged:Connect(function(newHp)
+            if newHp <= 1.5 and lastHp > 1.5 then
+                tryTriggerForPlayer(plr, hrp.Parent and hrp.Position or lastValidPos)
+            end
+            if newHp > 1.5 and hrp.Parent then
+                lastValidPos = hrp.Position
+            end
+            lastHp = newHp
+        end)
+    end
+
+    local function setupPlayerTracking(plr)
+        if plr.Character then
+            task.spawn(hookCharacterDeath, plr, plr.Character)
+        end
+        plr.CharacterAdded:Connect(function(newChar)
+            task.spawn(hookCharacterDeath, plr, newChar)
+        end)
+    end
+
+    for _, plr in ipairs(Players:GetPlayers()) do
+        setupPlayerTracking(plr)
+    end
+    Players.PlayerAdded:Connect(setupPlayerTracking)
+
+    -- Дополнительный сканер на случай мгновенного телепорта/респавна без Died (работает для всех игроков)
+    local trackedStates = {}
+    task.spawn(function()
+        while task.wait(0.1) do
+            if hellFinisherEnabled then
+                for _, plr in ipairs(Players:GetPlayers()) do
+                    local char = plr.Character
+                    local hum = char and char:FindFirstChildOfClass("Humanoid")
+                    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+
+                    if hum and hrp then
+                        local prev = trackedStates[plr]
+                        if prev and prev.char == char then
+                            local jumpDist = (hrp.Position - prev.pos).Magnitude
+                            -- Если здоровье резко упало в ноль или персонажа мгновенно телепортировало на респавн после боя
+                            if hum.Health <= 1.5 and prev.hp > 1.5 then
+                                tryTriggerForPlayer(plr, hrp.Position)
+                            elseif jumpDist > 85 and prev.hp < (hum.MaxHealth * 0.45) then
+                                tryTriggerForPlayer(plr, prev.pos)
+                            end
+                        end
+                        trackedStates[plr] = { char = char, pos = hrp.Position, hp = hum.Health }
+                    elseif trackedStates[plr] then
+                        if trackedStates[plr].hp < 40 then
+                            tryTriggerForPlayer(plr, trackedStates[plr].pos)
+                        end
+                        trackedStates[plr] = nil
+                    end
+                end
+            end
+        end
+    end)
+
+    HellFinBtn.MouseButton1Click:Connect(function()
+        hellFinisherEnabled = not hellFinisherEnabled
+        if hellFinisherEnabled then
+            HellFinBtn.Text = "Вкл"
+            HellFinTitle.TextColor3 = Color3.fromRGB(235, 55, 55)
+            TweenService:Create(HellFinBtn, TweenInfo.new(0.2), { BackgroundColor3 = Color3.fromRGB(45, 160, 75) }):Play()
+        else
+            HellFinBtn.Text = "Выкл"
+            HellFinTitle.TextColor3 = Color3.fromRGB(235, 235, 240)
+            TweenService:Create(HellFinBtn, TweenInfo.new(0.2), { BackgroundColor3 = Color3.fromRGB(55, 55, 65) }):Play()
+        end
+    end)
+end
