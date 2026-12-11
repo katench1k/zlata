@@ -7670,3 +7670,115 @@ do
         end
     end)
 end
+-- =====================================================================
+-- [БЛОК 41] Вкладка Visual — Группировка по подпунктам (Без стикеров)
+-- =====================================================================
+do
+    local visualPage = pages and pages["Visual"]
+    if visualPage then
+        task.defer(function()
+            task.wait(0.25)
+
+            local layout = visualPage:FindFirstChildOfClass("UIListLayout")
+            if layout then
+                layout.SortOrder = Enum.SortOrder.LayoutOrder
+            end
+
+            local function detectCategory(cardText)
+                local t = cardText:lower()
+                if t:find("sword") or t:find("katana") or t:find("blade") or t:find("nichirin") or t:find("weapon") or t:find("меч") or t:find("клинок") then
+                    return "Sword"
+                elseif t:find("finisher") or t:find("добиван") or t:find("hellfire") or t:find("heavenly") then
+                    return "Finisher"
+                elseif t:find("info") or t:find("trail") or t:find("hashira") or t:find("line") or t:find("tracer") or t:find("лини") or t:find("трейл") or t:find("хашира") or t:find("esp") or t:find("status") then
+                    return "Status"
+                elseif t:find("sanctuary") or t:find("hell") or t:find("map") or t:find("sky") or t:find("biome") or t:find("мир") or t:find("небо") then
+                    return "World & Map"
+                end
+                return "Other Visuals"
+            end
+
+            local categoriesOrder = {
+                { key = "Sword",         title = "Sword",         order = 10 },
+                { key = "Finisher",      title = "Finisher",      order = 20 },
+                { key = "Status",        title = "Status",        order = 30 },
+                { key = "World & Map",   title = "World & Map",   order = 40 },
+                { key = "Other Visuals", title = "Other Visuals", order = 50 },
+            }
+
+            local existingCards = {}
+            for _, child in ipairs(visualPage:GetChildren()) do
+                if child:IsA("GuiObject") and not child:IsA("UIListLayout") and not child:IsA("UIPadding") then
+                    local fullText = child.Name .. " "
+                    for _, desc in ipairs(child:GetDescendants()) do
+                        if desc:IsA("TextLabel") or desc:IsA("TextButton") then
+                            fullText = fullText .. desc.Text .. " "
+                        end
+                    end
+                    table.insert(existingCards, {
+                        obj = child,
+                        cat = detectCategory(fullText)
+                    })
+                end
+            end
+
+            for _, catInfo in ipairs(categoriesOrder) do
+                local matched = {}
+                for _, item in ipairs(existingCards) do
+                    if item.cat == catInfo.key then
+                        table.insert(matched, item.obj)
+                    end
+                end
+
+                if #matched > 0 then
+                    local isExpanded = true
+
+                    local HeaderBtn = Instance.new("TextButton", visualPage)
+                    HeaderBtn.Name = "CatHeader_" .. catInfo.key
+                    HeaderBtn.Size = UDim2.new(1, -4, 0, 34)
+                    HeaderBtn.BackgroundColor3 = Color3.fromRGB(34, 34, 44)
+                    HeaderBtn.Text = ""
+                    HeaderBtn.LayoutOrder = catInfo.order
+                    HeaderBtn.AutoButtonColor = true
+                    Instance.new("UICorner", HeaderBtn).CornerRadius = UDim.new(0, 6)
+
+                    local stroke = Instance.new("UIStroke", HeaderBtn)
+                    stroke.Color = Color3.fromRGB(70, 70, 90)
+                    stroke.Thickness = 1
+
+                    local HeaderLabel = Instance.new("TextLabel", HeaderBtn)
+                    HeaderLabel.Size = UDim2.new(1, -55, 1, 0)
+                    HeaderLabel.Position = UDim2.new(0, 12, 0, 0)
+                    HeaderLabel.BackgroundTransparency = 1
+                    HeaderLabel.Text = catInfo.title .. "  (" .. tostring(#matched) .. ")"
+                    HeaderLabel.TextColor3 = Color3.fromRGB(245, 220, 120)
+                    HeaderLabel.Font = Enum.Font.GothamBold
+                    HeaderLabel.TextSize = 13
+                    HeaderLabel.TextXAlignment = Enum.TextXAlignment.Left
+
+                    local ArrowLabel = Instance.new("TextLabel", HeaderBtn)
+                    ArrowLabel.Size = UDim2.new(0, 30, 1, 0)
+                    ArrowLabel.Position = UDim2.new(1, -36, 0, 0)
+                    ArrowLabel.BackgroundTransparency = 1
+                    ArrowLabel.Text = "▼"
+                    ArrowLabel.TextColor3 = Color3.fromRGB(200, 200, 215)
+                    ArrowLabel.Font = Enum.Font.GothamBold
+                    ArrowLabel.TextSize = 12
+
+                    for idx, cardObj in ipairs(matched) do
+                        cardObj.LayoutOrder = catInfo.order + idx
+                    end
+
+                    HeaderBtn.MouseButton1Click:Connect(function()
+                        isExpanded = not isExpanded
+                        ArrowLabel.Text = isExpanded and "▼" or "▶"
+                        HeaderLabel.TextColor3 = isExpanded and Color3.fromRGB(245, 220, 120) or Color3.fromRGB(175, 175, 190)
+                        for _, cardObj in ipairs(matched) do
+                            cardObj.Visible = isExpanded
+                        end
+                    end)
+                end
+            end
+        end)
+    end
+end
