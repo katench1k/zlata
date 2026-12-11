@@ -6581,3 +6581,502 @@ do
         end
     end)
 end
+-- =====================================================================
+-- [БЛОК 38] Вкладка Visual — Archangel Sanctuary (Часть 1/5: Основа и Поиск)
+-- =====================================================================
+do
+    local Lighting = game:GetService("Lighting")
+    local archangelEnabled, savedParts, hiddenObjs, savedTerrain, savedLight = false, {}, {}, {}, {}
+    local archDecorFolder = nil
+    local archSpinConn = nil
+    local builtArenas = {}
+    local spinList = {}
+
+    local ArchCard = Instance.new("Frame", pages["Visual"])
+    ArchCard.Size = UDim2.new(1, -4, 0, 48)
+    ArchCard.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+    Instance.new("UICorner", ArchCard).CornerRadius = UDim.new(0, 6)
+    Instance.new("UIStroke", ArchCard).Color = Color3.fromRGB(45, 45, 55)
+
+    local ArchTitle = Instance.new("TextLabel", ArchCard)
+    ArchTitle.Size = UDim2.new(1, -130, 1, 0)
+    ArchTitle.Position = UDim2.new(0, 14, 0, 0)
+    ArchTitle.BackgroundTransparency = 1
+    ArchTitle.Text = "Archangel Sanctuary"
+    ArchTitle.TextColor3 = Color3.fromRGB(235, 235, 240)
+    ArchTitle.Font = Enum.Font.GothamBold
+    ArchTitle.TextSize = 14
+    ArchTitle.TextXAlignment = Enum.TextXAlignment.Left
+
+    local ArchToggle = Instance.new("TextButton", ArchCard)
+    ArchToggle.Size = UDim2.new(0, 105, 0, 30)
+    ArchToggle.Position = UDim2.new(1, -117, 0.5, -15)
+    ArchToggle.BackgroundColor3 = Color3.fromRGB(55, 55, 65)
+    ArchToggle.Text = "Выкл"
+    ArchToggle.TextColor3 = Color3.fromRGB(255, 255, 255)
+    ArchToggle.Font = Enum.Font.GothamBold
+    ArchToggle.TextSize = 12
+    Instance.new("UICorner", ArchToggle).CornerRadius = UDim.new(0, 6)
+
+    local function hideObj(obj)
+        if obj and obj.Parent and not hiddenObjs[obj] then
+            hiddenObjs[obj] = obj.Parent
+            obj.Parent = nil
+        end
+    end
+
+    local function paintPart(obj, col, mat)
+        if not savedParts[obj] then
+            savedParts[obj] = { Color = obj.Color, Material = obj.Material }
+        end
+        obj.Color = col
+        obj.Material = mat
+    end
+
+    local function makeDecorPart(parent, size, cf, col, mat, shape)
+        local p = Instance.new("Part")
+        p.Size = size
+        p.CFrame = cf
+        p.Color = col
+        p.Material = mat or Enum.Material.SmoothPlastic
+        if shape then p.Shape = shape end
+        p.Anchored = true
+        p.CanCollide = false
+        p.CanQuery = false
+        p.CastShadow = false
+        p.Parent = parent
+        return p
+    end
+
+    -- 1. Находим центр открытого поля (где стоит игрок при активации или по 4 тории-воротам рядом)
+    local function findMainFieldCenter()
+        local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+        local refPos = root and root.Position or Vector3.new(0, 15, 0)
+
+        local params = RaycastParams.new()
+        params.FilterType = Enum.RaycastFilterType.Exclude
+        if LocalPlayer.Character then
+            params.FilterDescendantsInstances = { LocalPlayer.Character }
+        end
+
+        local floorY = refPos.Y - 3
+        local downRay = Workspace:Raycast(refPos + Vector3.new(0, 5, 0), Vector3.new(0, -100, 0), params)
+        if downRay then
+            floorY = downRay.Position.Y
+        end
+
+        -- Ищем тории-ворота в радиусе 220 стадов от игрока, чтобы взять центр открытой площадки
+        local nearTorii = {}
+        for _, obj in ipairs(Workspace:GetDescendants()) do
+            if obj:IsA("BasePart") and obj.Parent and (not archDecorFolder or not obj:IsDescendantOf(archDecorFolder)) then
+                if obj.Size.Y >= 15 and obj.Size.Y <= 45 and obj.Size.X < 10 and obj.Size.Z < 10 then
+                    local c = obj.Color
+                    if (c.R - c.B) > 0.25 and c.R > 0.7 then
+                        if (Vector3.new(obj.Position.X, floorY, obj.Position.Z) - Vector3.new(refPos.X, floorY, refPos.Z)).Magnitude < 220 then
+                            table.insert(nearTorii, obj.Position)
+                        end
+                    end
+                end
+            end
+        end
+
+        if #nearTorii >= 4 then
+            local sx, sz = 0, 0
+            for _, p in ipairs(nearTorii) do
+                sx = sx + p.X
+                sz = sz + p.Z
+            end
+            return Vector3.new(sx / #nearTorii, floorY, sz / #nearTorii)
+        end
+
+        return Vector3.new(refPos.X, floorY, refPos.Z)
+    end
+
+    -- 2. Находим ВСЕ дуэльные арены в мире (по прозрачным стенам ИЛИ по характерным размерам коробки дуэли)
+    local function findAllDuelBoxes()
+        local wallCandidates = {}
+        for _, obj in ipairs(Workspace:GetDescendants()) do
+            if obj:IsA("BasePart") and obj.Parent and (not archDecorFolder or not obj:IsDescendantOf(archDecorFolder)) then
+                local maxSide = math.max(obj.Size.X, obj.Size.Z)
+                local minSide = math.min(obj.Size.X, obj.Size.Z)
+                -- Стены дуэльной коробки: длинные панели (от 60 до 220 стадов), высокие (от 18 до 65 стадов) и тонкие (<= 10)
+                if maxSide >= 60 and maxSide <= 220 and minSide <= 10 and obj.Size.Y >= 18 and obj.Size.Y <= 65 then
+                    local isTransparent = (obj.Transparency > 0.05 and obj.Transparency < 0.98) or obj.Material == Enum.Material.Glass
+                    local pname = obj:GetFullName():lower()
+                    if isTransparent or pname:find("duel") or pname:find("wall") or pname:find("glass") or pname:find("barrier") then
+                        table.insert(wallCandidates, obj)
+                    end
+                end
+            end
+        end
+
+        -- Группируем стены в закрытые комнаты
+        local clusters = {}
+        for _, w in ipairs(wallCandidates) do
+            local added = false
+            for _, cl in ipairs(clusters) do
+                if (w.Position - cl.avgPos).Magnitude < 220 and math.abs(w.Position.Y - cl.avgPos.Y) < 40 then
+                    table.insert(cl.walls, w)
+                    local sx, sy, sz = 0, 0, 0
+                    for _, item in ipairs(cl.walls) do
+                        sx = sx + item.Position.X
+                        sy = sy + item.Position.Y
+                        sz = sz + item.Position.Z
+                    end
+                    cl.avgPos = Vector3.new(sx / #cl.walls, sy / #cl.walls, sz / #cl.walls)
+                    added = true
+                    break
+                end
+            end
+            if not added then
+                table.insert(clusters, { avgPos = w.Position, walls = { w } })
+            end
+        end
+
+        local validBoxes = {}
+        for _, cl in ipairs(clusters) do
+            if #cl.walls >= 3 then
+                local minX, maxX = math.huge, -math.huge
+                local minZ, maxZ = math.huge, -math.huge
+                local floorY = math.huge
+                for _, w in ipairs(cl.walls) do
+                    minX = math.min(minX, w.Position.X)
+                    maxX = math.max(maxX, w.Position.X)
+                    minZ = math.min(minZ, w.Position.Z)
+                    maxZ = math.max(maxZ, w.Position.Z)
+                    floorY = math.min(floorY, w.Position.Y - w.Size.Y / 2)
+                end
+                local spanX = maxX - minX
+                local spanZ = maxZ - minZ
+                if spanX >= 50 and spanZ >= 50 and spanX <= 260 and spanZ <= 260 then
+                    local cx, cz = (minX + maxX) / 2, (minZ + maxZ) / 2
+                    local id = "DUEL_" .. tostring(math.floor((cx + 100) / 200)) .. "_" .. tostring(math.floor((cz + 100) / 200))
+                    table.insert(validBoxes, {
+                        id = id,
+                        center = Vector3.new(cx, floorY, cz),
+                        halfX = math.max(24, spanX / 2 - 0.8),
+                        halfZ = math.max(24, spanZ / 2 - 0.8)
+                    })
+                end
+            end
+        end
+        return validBoxes
+    end
+-- =====================================================================
+-- [БЛОК 38] Вкладка Visual — Archangel Sanctuary (Часть 2/5: Обычный мир)
+-- =====================================================================
+    local function buildLobbyField(center)
+        if builtArenas["LOBBY_MAIN"] or not archDecorFolder then return end
+        builtArenas["LOBBY_MAIN"] = true
+
+        local whiteMarble  = Color3.fromRGB(242, 245, 255)
+        local divineGold   = Color3.fromRGB(255, 210, 75)
+        local brightYellow = Color3.fromRGB(255, 240, 20)
+        local pureLight    = Color3.fromRGB(255, 250, 220)
+
+        -- 1. Золотой круг по центру поля
+        for seg = 1, 36 do
+            local a = (seg / 36) * math.pi * 2
+            local segLen = (2 * math.pi * 42 / 36) * 1.08
+            local pRing = makeDecorPart(archDecorFolder, Vector3.new(segLen, 0.25, 1.4), CFrame.new(center + Vector3.new(math.cos(a) * 42, 0.15, math.sin(a) * 42)) * CFrame.Angles(0, -a + math.pi / 2, 0), divineGold, Enum.Material.Neon)
+            table.insert(spinList, { Part = pRing, Center = center, Angle = a, Radius = 42, Height = 0.15, Tilt = 0, Speed = -0.15 })
+        end
+
+        for seg = 1, 28 do
+            local a = (seg / 28) * math.pi * 2
+            local segLen = (2 * math.pi * 28 / 28) * 1.08
+            local pInRing = makeDecorPart(archDecorFolder, Vector3.new(segLen, 0.2, 0.9), CFrame.new(center + Vector3.new(math.cos(a) * 28, 0.12, math.sin(a) * 28)) * CFrame.Angles(0, -a + math.pi / 2, 0), pureLight, Enum.Material.Neon)
+            table.insert(spinList, { Part = pInRing, Center = center, Angle = a, Radius = 28, Height = 0.12, Tilt = 0, Speed = 0.22 })
+        end
+
+        -- 2. 4 священные рамки по сторонам круга
+        for dirIdx = 0, 3 do
+            local gateCF = CFrame.new(center) * CFrame.Angles(0, dirIdx * (math.pi / 2), 0) * CFrame.new(0, 0, -66)
+            makeDecorPart(archDecorFolder, Vector3.new(4.2, 34, 4.2), gateCF * CFrame.new(-15, 17, 0), whiteMarble, Enum.Material.Marble)
+            makeDecorPart(archDecorFolder, Vector3.new(4.2, 34, 4.2), gateCF * CFrame.new(15, 17, 0), whiteMarble, Enum.Material.Marble)
+            makeDecorPart(archDecorFolder, Vector3.new(5.2, 1.8, 5.2), gateCF * CFrame.new(-15, 0.9, 0), divineGold)
+            makeDecorPart(archDecorFolder, Vector3.new(5.2, 1.8, 5.2), gateCF * CFrame.new(15, 0.9, 0), divineGold)
+            makeDecorPart(archDecorFolder, Vector3.new(34, 1.2, 4.6), gateCF * CFrame.new(0, 0.6, 0), divineGold)
+            makeDecorPart(archDecorFolder, Vector3.new(36, 3.2, 5.0), gateCF * CFrame.new(0, 35.5, 0), whiteMarble, Enum.Material.Marble)
+            makeDecorPart(archDecorFolder, Vector3.new(38, 1.2, 5.6), gateCF * CFrame.new(0, 37.6, 0), divineGold)
+            makeDecorPart(archDecorFolder, Vector3.new(26, 0.7, 1.0), gateCF * CFrame.new(0, 33.4, 0), divineGold, Enum.Material.Neon)
+            makeDecorPart(archDecorFolder, Vector3.new(0.7, 31, 1.0), gateCF * CFrame.new(-12.5, 17.5, 0), divineGold, Enum.Material.Neon)
+            makeDecorPart(archDecorFolder, Vector3.new(0.7, 31, 1.0), gateCF * CFrame.new(12.5, 17.5, 0), divineGold, Enum.Material.Neon)
+        end
+
+        -- 3. Парящий нимб с крестом сверху над обычным миром
+        local lobbyTilt = math.rad(16)
+        for seg = 1, 32 do
+            local a = (seg / 32) * math.pi * 2
+            local segLen = (2 * math.pi * 44 / 32) * 1.12
+            local pLH = makeDecorPart(archDecorFolder, Vector3.new(segLen, 1.8, 2.6), CFrame.new(center + Vector3.new(math.cos(a) * 44, 62, math.sin(a) * 44)) * CFrame.Angles(0, -a + math.pi / 2, lobbyTilt), brightYellow, Enum.Material.Neon)
+            table.insert(spinList, { Part = pLH, Center = center, Angle = a, Radius = 44, Height = 62, Tilt = lobbyTilt, Speed = 0.25 })
+        end
+        local cPos = center + Vector3.new(0, 63, 0)
+        makeDecorPart(archDecorFolder, Vector3.new(2.6, 1.6, 70), CFrame.new(cPos) * CFrame.Angles(0, 0, math.rad(10)), brightYellow, Enum.Material.Neon)
+        makeDecorPart(archDecorFolder, Vector3.new(48, 1.6, 2.6), CFrame.new(cPos + Vector3.new(0, 0, -8.8)) * CFrame.Angles(0, 0, math.rad(10)), brightYellow, Enum.Material.Neon)
+    end
+-- =====================================================================
+-- [БЛОК 38] Вкладка Visual — Archangel Sanctuary (Часть 3/5: Дуэльная арена)
+-- =====================================================================
+    local function buildDuelArena(box)
+        if builtArenas[box.id] or not archDecorFolder then return end
+        builtArenas[box.id] = true
+
+        local center = box.center
+        local wallOffsetX = box.halfX
+        local wallOffsetZ = box.halfZ
+        local divineGold   = Color3.fromRGB(255, 210, 75)
+        local brightYellow = Color3.fromRGB(255, 240, 20)
+        local pureLight    = Color3.fromRGB(255, 250, 220)
+
+        -- 1. Ярко-жёлтые полоски на верхних балках дуэлей
+        local spanX, spanZ = wallOffsetX * 2, wallOffsetZ * 2
+        for _, h in ipairs({ 41.0, 46.5 }) do
+            makeDecorPart(archDecorFolder, Vector3.new(spanX, 0.85, 0.95), CFrame.new(center + Vector3.new(0, h, wallOffsetZ)), brightYellow, Enum.Material.Neon)
+            makeDecorPart(archDecorFolder, Vector3.new(spanX, 0.85, 0.95), CFrame.new(center + Vector3.new(0, h, -wallOffsetZ)), brightYellow, Enum.Material.Neon)
+            makeDecorPart(archDecorFolder, Vector3.new(0.95, 0.85, spanZ), CFrame.new(center + Vector3.new(wallOffsetX, h, 0)), brightYellow, Enum.Material.Neon)
+            makeDecorPart(archDecorFolder, Vector3.new(0.95, 0.85, spanZ), CFrame.new(center + Vector3.new(-wallOffsetX, h, 0)), brightYellow, Enum.Material.Neon)
+        end
+
+        -- 2. Витражные рисунки 4 Архангелов в стеклянных стенах по бокам
+        local function placeArchangelMural(wallPos, lookTarget)
+            local liftY = 4.5
+            local cf = CFrame.lookAt(wallPos + Vector3.new(0, liftY, 0), Vector3.new(lookTarget.X, wallPos.Y + liftY, lookTarget.Z))
+
+            makeDecorPart(archDecorFolder, Vector3.new(26, 0.7, 0.35), cf * CFrame.new(0, 3.0, 0), brightYellow, Enum.Material.Neon)
+            makeDecorPart(archDecorFolder, Vector3.new(26, 0.7, 0.35), cf * CFrame.new(0, 31.5, 0), brightYellow, Enum.Material.Neon)
+            makeDecorPart(archDecorFolder, Vector3.new(0.7, 28.5, 0.35), cf * CFrame.new(-12.8, 17.25, 0), brightYellow, Enum.Material.Neon)
+            makeDecorPart(archDecorFolder, Vector3.new(0.7, 28.5, 0.35), cf * CFrame.new(12.8, 17.25, 0), brightYellow, Enum.Material.Neon)
+
+            local bgDisc = makeDecorPart(archDecorFolder, Vector3.new(0.15, 19, 19), cf * CFrame.new(0, 18.5, 0.12) * CFrame.Angles(0, math.rad(90), 0), divineGold, Enum.Material.Neon, Enum.PartType.Cylinder)
+            bgDisc.Transparency = 0.55
+
+            local wingLayers = {
+                { y = 21.0, tilt = 26, len = 10.5, h = 2.1 },
+                { y = 18.2, tilt = 4,  len = 11.5, h = 2.0 },
+                { y = 15.4, tilt = -20, len = 9.5, h = 1.8 },
+            }
+            for _, w in ipairs(wingLayers) do
+                for side = -1, 1, 2 do
+                    local wCF = cf * CFrame.new(side * (w.len * 0.5 + 1.4), w.y, 0.04) * CFrame.Angles(0, 0, side * math.rad(w.tilt))
+                    makeDecorPart(archDecorFolder, Vector3.new(w.len, w.h, 0.2), wCF, pureLight, Enum.Material.Neon)
+                    makeDecorPart(archDecorFolder, Vector3.new(w.len * 0.9, 0.4, 0.25), wCF * CFrame.new(0, w.h * 0.45, -0.02), brightYellow, Enum.Material.Neon)
+                end
+            end
+
+            makeDecorPart(archDecorFolder, Vector3.new(3.8, 9.5, 0.25), cf * CFrame.new(0, 9.2, -0.02), pureLight, Enum.Material.Neon)
+            makeDecorPart(archDecorFolder, Vector3.new(4.4, 6.2, 0.25), cf * CFrame.new(0, 17.2, -0.02), pureLight, Enum.Material.Neon)
+            makeDecorPart(archDecorFolder, Vector3.new(2.8, 3.0, 0.28), cf * CFrame.new(0, 17.5, -0.05), brightYellow, Enum.Material.Neon)
+            makeDecorPart(archDecorFolder, Vector3.new(2.4, 2.6, 0.25), cf * CFrame.new(0, 21.8, -0.02), pureLight, Enum.Material.Neon)
+            makeDecorPart(archDecorFolder, Vector3.new(0.18, 5.2, 5.2), cf * CFrame.new(0, 24.8, -0.04) * CFrame.Angles(0, math.rad(90), 0), brightYellow, Enum.Material.Neon, Enum.PartType.Cylinder)
+            makeDecorPart(archDecorFolder, Vector3.new(3.4, 0.55, 0.3), cf * CFrame.new(0, 14.5, -0.08), brightYellow, Enum.Material.Neon)
+            makeDecorPart(archDecorFolder, Vector3.new(0.75, 11.5, 0.3), cf * CFrame.new(0, 8.5, -0.08), brightYellow, Enum.Material.Neon)
+        end
+
+        placeArchangelMural(Vector3.new(center.X, center.Y, center.Z + wallOffsetZ), center)
+        placeArchangelMural(Vector3.new(center.X, center.Y, center.Z - wallOffsetZ), center)
+        placeArchangelMural(Vector3.new(center.X + wallOffsetX, center.Y, center.Z), center)
+        placeArchangelMural(Vector3.new(center.X - wallOffsetX, center.Y, center.Z), center)
+
+        -- 3. Огромный ярко-жёлтый круглый нимб сверху посередине дуэлей
+        local haloRadius = math.min(50, math.min(wallOffsetX, wallOffsetZ) * 0.65)
+        local haloHeight = 53
+        for seg = 1, 48 do
+            local a = (seg / 48) * math.pi * 2
+            local segLen = (2 * math.pi * haloRadius / 48) * 1.15
+            local pHalo = makeDecorPart(
+                archDecorFolder,
+                Vector3.new(segLen, 2.5, 4.0),
+                CFrame.new(center + Vector3.new(math.cos(a) * haloRadius, haloHeight, math.sin(a) * haloRadius)) * CFrame.Angles(0, -a + math.pi / 2, 0),
+                brightYellow,
+                Enum.Material.Neon
+            )
+            table.insert(spinList, { Part = pHalo, Center = center, Angle = a, Radius = haloRadius, Height = haloHeight, Tilt = 0, Speed = 0.25 })
+        end
+    end
+-- =====================================================================
+-- [БЛОК 38] Вкладка Visual — Archangel Sanctuary (Часть 4/5: Анимация и Свет)
+-- =====================================================================
+    local function buildArchangelSanctuary()
+        if archSpinConn then archSpinConn:Disconnect(); archSpinConn = nil end
+        if archDecorFolder then archDecorFolder:Destroy(); archDecorFolder = nil end
+        spinList = {}
+        builtArenas = {}
+
+        archDecorFolder = Instance.new("Folder", Workspace)
+        archDecorFolder.Name = "KatenArchangelSanctuary"
+
+        local mainFieldCenter = findMainFieldCenter()
+        pcall(function() buildLobbyField(mainFieldCenter) end)
+
+        pcall(function()
+            for _, box in ipairs(findAllDuelBoxes()) do
+                buildDuelArena(box)
+            end
+        end)
+
+        local spinAngle, scanTimer = 0, 0
+        archSpinConn = RunService.RenderStepped:Connect(function(dt)
+            if not archangelEnabled or not archDecorFolder then return end
+            spinAngle = spinAngle + dt
+            scanTimer = scanTimer + dt
+
+            for _, item in ipairs(spinList) do
+                local a = item.Angle + spinAngle * item.Speed
+                local pos = item.Center + Vector3.new(math.cos(a) * item.Radius, item.Height, math.sin(a) * item.Radius)
+                item.Part.CFrame = CFrame.new(pos) * CFrame.Angles(0, -a + math.pi / 2, item.Tilt or 0)
+            end
+
+            if scanTimer >= 1.5 then
+                scanTimer = 0
+                pcall(function()
+                    for _, box in ipairs(findAllDuelBoxes()) do
+                        buildDuelArena(box)
+                    end
+                end)
+            end
+        end)
+    end
+
+    local function applyArchangelBiome()
+        local heavenlyMarble = Color3.fromRGB(218, 224, 236)
+        local sacredGold     = Color3.fromRGB(245, 205, 95)
+        local pureWhite      = Color3.fromRGB(245, 248, 255)
+
+        if not savedLight.On then
+            savedLight = {
+                On = true, Clock = Lighting.ClockTime, Bright = Lighting.Brightness,
+                Amb = Lighting.Ambient, OutAmb = Lighting.OutdoorAmbient,
+                FogC = Lighting.FogColor, FogE = Lighting.FogEnd, Exp = Lighting.ExposureCompensation
+            }
+        end
+        Lighting.ClockTime, Lighting.Brightness = 14.5, 2.0
+        Lighting.Ambient = Color3.fromRGB(185, 195, 215)
+        Lighting.OutdoorAmbient = Color3.fromRGB(205, 212, 228)
+        Lighting.FogColor, Lighting.FogEnd, Lighting.ExposureCompensation = Color3.fromRGB(225, 238, 255), 3500, 0.2
+
+        local atmo = Lighting:FindFirstChildOfClass("Atmosphere")
+        if atmo then
+            if savedLight.AtmoD == nil then
+                savedLight.AtmoD, savedLight.AtmoC, savedLight.AtmoDec = atmo.Density, atmo.Color, atmo.Decay
+            end
+            atmo.Density, atmo.Color, atmo.Decay = 0.12, Color3.fromRGB(240, 246, 255), Color3.fromRGB(255, 225, 155)
+        end
+
+        if not Lighting:FindFirstChild("KatenArchangelBloom") then
+            local bloom = Instance.new("BloomEffect", Lighting)
+            bloom.Name, bloom.Intensity, bloom.Size, bloom.Threshold = "KatenArchangelBloom", 0.55, 24, 1.15
+        end
+-- =====================================================================
+-- [БЛОК 38] Вкладка Visual — Archangel Sanctuary (Часть 5/5: Очистка и Кнопка)
+-- =====================================================================
+        local terrain = Workspace:FindFirstChildOfClass("Terrain")
+        if terrain then
+            pcall(function()
+                if not savedTerrain.On then
+                    savedTerrain = {
+                        On = true, Snow = terrain:GetMaterialColor(Enum.Material.Snow),
+                        Ground = terrain:GetMaterialColor(Enum.Material.Ground), Ice = terrain:GetMaterialColor(Enum.Material.Ice)
+                    }
+                end
+                terrain:SetMaterialColor(Enum.Material.Snow, heavenlyMarble)
+                terrain:SetMaterialColor(Enum.Material.Ground, heavenlyMarble)
+                terrain:SetMaterialColor(Enum.Material.Ice, sacredGold)
+            end)
+        end
+
+        local envir = Workspace:FindFirstChild("EnvirDestroy")
+        if envir then
+            for _, child in ipairs(envir:GetChildren()) do
+                local cn = child.Name:lower()
+                if not cn:find("ground") and not cn:find("floor") then hideObj(child) end
+            end
+            for _, d in ipairs(envir:GetDescendants()) do
+                if d:IsA("BasePart") then paintPart(d, heavenlyMarble, Enum.Material.Marble) end
+            end
+        end
+
+        local scene = Workspace:FindFirstChild("Scene")
+        if scene then
+            hideObj(scene:FindFirstChild("Christmas"))
+            hideObj(scene:FindFirstChild("NomalTrees"))
+            for _, d in ipairs(scene:GetDescendants()) do
+                local n, p = d.Name, d:GetFullName():lower()
+                if n == "绳子" or n == "屋檐装饰" or n == "Zhuangshi"
+                    or p:find("candycane") or p:find("gift") or p:find("snowman")
+                    or p:find("tree") or p:find("bush") or p:find("rock")
+                    or p:find("stone") or p:find("grass") or p:find("fence")
+                    or p:find("lantern") or p:find("prop") or p:find("bamboo") then
+                    hideObj(d)
+                elseif d:IsA("ParticleEmitter") and (p:find("snow") or p:find("winter") or p:find("leaf")) then
+                    hideObj(d)
+                elseif (d:IsA("SurfaceAppearance") or d:IsA("Texture")) then
+                    hideObj(d)
+                elseif d:IsA("BasePart") and d.Transparency < 1 and not p:find("duelshow") then
+                    local col = d.Color
+                    if d.Size.X < 14 and d.Size.Y < 8 and d.Size.Z < 14 and not p:find("board") and not p:find("rank") and not p:find("top") then
+                        hideObj(d)
+                    elseif (col.R - col.B) > 0.14 then
+                        paintPart(d, sacredGold, Enum.Material.SmoothPlastic)
+                    elseif d.Size.Y < 15 and (d.Size.X > 10 or d.Size.Z > 10) then
+                        paintPart(d, pureWhite, Enum.Material.Marble)
+                    else
+                        paintPart(d, heavenlyMarble, Enum.Material.Marble)
+                    end
+                end
+            end
+        end
+
+        buildArchangelSanctuary()
+    end
+
+    local function restoreArchangelBiome()
+        if archSpinConn then archSpinConn:Disconnect(); archSpinConn = nil end
+        if archDecorFolder then archDecorFolder:Destroy(); archDecorFolder = nil end
+        spinList = {}
+        builtArenas = {}
+        local bloom = Lighting:FindFirstChild("KatenArchangelBloom")
+        if bloom then bloom:Destroy() end
+
+        local atmo = Lighting:FindFirstChildOfClass("Atmosphere")
+        if atmo and savedLight.AtmoD ~= nil then
+            atmo.Density, atmo.Color, atmo.Decay = savedLight.AtmoD, savedLight.AtmoC, savedLight.AtmoDec
+        end
+        if savedLight.On then
+            Lighting.ClockTime, Lighting.Brightness = savedLight.Clock, savedLight.Bright
+            Lighting.Ambient, Lighting.OutdoorAmbient = savedLight.Amb, savedLight.OutAmb
+            Lighting.FogColor, Lighting.FogEnd, Lighting.ExposureCompensation = savedLight.FogC, savedLight.FogE, savedLight.Exp
+            savedLight = {}
+        end
+
+        local terrain = Workspace:FindFirstChildOfClass("Terrain")
+        if terrain and savedTerrain.On then
+            pcall(function()
+                terrain:SetMaterialColor(Enum.Material.Snow, savedTerrain.Snow)
+                terrain:SetMaterialColor(Enum.Material.Ground, savedTerrain.Ground)
+                terrain:SetMaterialColor(Enum.Material.Ice, savedTerrain.Ice)
+            end)
+            savedTerrain = {}
+        end
+
+        for obj, par in pairs(hiddenObjs) do pcall(function() obj.Parent = par end) end
+        for obj, pr in pairs(savedParts) do if obj.Parent then obj.Color, obj.Material = pr.Color, pr.Material end end
+        hiddenObjs, savedParts = {}, {}
+    end
+
+    ArchToggle.MouseButton1Click:Connect(function()
+        archangelEnabled = not archangelEnabled
+        if archangelEnabled then
+            applyArchangelBiome()
+            ArchToggle.Text = "Вкл"
+            ArchTitle.TextColor3 = Color3.fromRGB(235, 55, 55)
+            TweenService:Create(ArchToggle, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(45, 160, 75)}):Play()
+        else
+            restoreArchangelBiome()
+            ArchToggle.Text = "Выкл"
+            ArchTitle.TextColor3 = Color3.fromRGB(235, 235, 240)
+            TweenService:Create(ArchToggle, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(55, 55, 65)}):Play()
+        end
+    end)
+end
