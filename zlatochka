@@ -2620,7 +2620,6 @@ UnloadBtn.MouseButton1Click:Connect(function()
     if lineFolder then pcall(function() lineFolder:Destroy() end) end
     if ScreenGui then pcall(function() ScreenGui:Destroy() end) end
 end)
-
 -- =====================================================================
 -- [БЛОК 17] Вкладка Bind — Привязка горячих клавиш ко всем функциям
 -- =====================================================================
@@ -2630,52 +2629,57 @@ for _, child in ipairs(pages["Bind"]:GetChildren()) do
     end
 end
 
+local function triggerButton(btn)
+    if not btn then return end
+    local fired = false
+
+    if typeof(getconnections) == "function" then
+        local ok1, conns = pcall(getconnections, btn.MouseButton1Click)
+        if ok1 and conns and #conns > 0 then
+            for _, conn in ipairs(conns) do
+                pcall(function() conn:Fire() end)
+            end
+            fired = true
+        end
+        if not fired then
+            local ok2, actConns = pcall(getconnections, btn.Activated)
+            if ok2 and actConns and #actConns > 0 then
+                for _, conn in ipairs(actConns) do
+                    pcall(function() conn:Fire() end)
+                end
+                fired = true
+            end
+        end
+    end
+
+    if not fired and typeof(firesignal) == "function" then
+        pcall(function() firesignal(btn.MouseButton1Click) end)
+        pcall(function() firesignal(btn.Activated) end)
+    end
+end
+
 local bindableActions = {
     { Name = "Открыть / Закрыть GUI", Default = Enum.KeyCode.RightShift, Callback = function()
-        MainFrame.Visible = not MainFrame.Visible
+        if typeof(setMenuState) == "function" then
+            setMenuState(not isMenuOpen)
+        else
+            MainFrame.Visible = not MainFrame.Visible
+        end
     end },
-    { Name = "FastHits", Default = nil, Callback = function()
-        if typeof(firesignal) == "function" then firesignal(HitsToggle.MouseButton1Click) end
-    end },
-    { Name = "LowMs", Default = nil, Callback = function()
-        if typeof(firesignal) == "function" then firesignal(PingToggle.MouseButton1Click) end
-    end },
-    { Name = "Anti-Input-Lag V1", Default = nil, Callback = function()
-        if typeof(firesignal) == "function" then firesignal(V1Toggle.MouseButton1Click) end
-    end },
-    { Name = "Anti-Input-Lag V2", Default = nil, Callback = function()
-        if typeof(firesignal) == "function" then firesignal(V2Toggle.MouseButton1Click) end
-    end },
-    { Name = "NoStun", Default = nil, Callback = function()
-        if typeof(firesignal) == "function" then firesignal(NoStunToggle.MouseButton1Click) end
-    end },
-    { Name = "Hitbox", Default = nil, Callback = function()
-        if typeof(firesignal) == "function" then firesignal(HitboxToggle.MouseButton1Click) end
-    end },
-    { Name = "Fly", Default = nil, Callback = function()
-        if typeof(firesignal) == "function" then firesignal(FlyToggle.MouseButton1Click) end
-    end },
-    { Name = "Noclip", Default = nil, Callback = function()
-        if typeof(firesignal) == "function" then firesignal(NoclipToggle.MouseButton1Click) end
-    end },
-    { Name = "Loopbring", Default = nil, Callback = function()
-        if typeof(firesignal) == "function" then firesignal(BringToggle.MouseButton1Click) end
-    end },
-    { Name = "Auto duel", Default = nil, Callback = function()
-        if typeof(firesignal) == "function" then firesignal(DuelToggle.MouseButton1Click) end
-    end },
-    { Name = "Auto 1", Default = nil, Callback = function()
-        if typeof(firesignal) == "function" then firesignal(Auto1Toggle.MouseButton1Click) end
-    end },
-    { Name = "Lines", Default = nil, Callback = function()
-        if typeof(firesignal) == "function" then firesignal(LinesToggle.MouseButton1Click) end
-    end },
-    { Name = "Player info", Default = nil, Callback = function()
-        if typeof(firesignal) == "function" then firesignal(InfoToggle.MouseButton1Click) end
-    end },
-    { Name = "Custom Trail", Default = nil, Callback = function()
-        if typeof(firesignal) == "function" then firesignal(TrailToggle.MouseButton1Click) end
-    end },
+    { Name = "FastHits", Default = nil, Callback = function() triggerButton(HitsToggle) end },
+    { Name = "LowMs", Default = nil, Callback = function() triggerButton(PingToggle) end },
+    { Name = "Anti-Input-Lag V1", Default = nil, Callback = function() triggerButton(V1Toggle) end },
+    { Name = "Anti-Input-Lag V2", Default = nil, Callback = function() triggerButton(V2Toggle) end },
+    { Name = "NoStun", Default = nil, Callback = function() triggerButton(NoStunToggle) end },
+    { Name = "Hitbox", Default = nil, Callback = function() triggerButton(HitboxToggle) end },
+    { Name = "Fly", Default = nil, Callback = function() triggerButton(FlyToggle) end },
+    { Name = "Noclip", Default = nil, Callback = function() triggerButton(NoclipToggle) end },
+    { Name = "Loopbring", Default = nil, Callback = function() triggerButton(BringToggle) end },
+    { Name = "Auto duel", Default = nil, Callback = function() triggerButton(DuelToggle) end },
+    { Name = "Auto 1", Default = nil, Callback = function() triggerButton(Auto1Toggle) end },
+    { Name = "Lines", Default = nil, Callback = function() triggerButton(LinesToggle) end },
+    { Name = "Player info", Default = nil, Callback = function() triggerButton(InfoToggle) end },
+    { Name = "Custom Trail", Default = nil, Callback = function() triggerButton(TrailToggle) end },
 }
 
 local listeningBind = nil
@@ -2727,7 +2731,7 @@ for _, item in ipairs(bindableActions) do
     end)
 end
 
-UserInputService.InputBegan:Connect(function(input, gameProcessed)
+UserInputService.InputBegan:Connect(function(input)
     if listeningBind then
         if input.UserInputType == Enum.UserInputType.Keyboard then
             if input.KeyCode == Enum.KeyCode.Backspace or input.KeyCode == Enum.KeyCode.Escape then
@@ -2743,7 +2747,8 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
         return
     end
 
-        if gameProcessed or UserInputService:GetFocusedTextBox() then return end
+    if UserInputService:GetFocusedTextBox() then return end
+
     if input.UserInputType == Enum.UserInputType.Keyboard then
         for _, entry in ipairs(activeKeybinds) do
             if entry.Key and input.KeyCode == entry.Key then
@@ -3885,7 +3890,7 @@ do
     end)
 end
 -- =====================================================================
--- [БЛОК 24] Вкладка Visual — Copy Outfit / Pink Style (Рабочий скин)
+-- [БЛОК 24] Вкладка Visual — Copy Outfit / Pink Style (Полный скин)
 -- =====================================================================
 do
     local GirlCard = Instance.new("Frame", pages["Visual"])
@@ -3940,6 +3945,7 @@ do
     local outfitEnabled = false
     local outfitThread = nil
     local savedAppearance = {}
+    local lastCopiedUserId = nil
 
     local function findTargetPlayer(query)
         if not query or query == "" then return nil end
@@ -3952,37 +3958,105 @@ do
         return nil
     end
 
+    local function attachAccessoryToChar(char, accClone)
+        local handle = accClone:FindFirstChild("Handle")
+        if not handle then
+            accClone:Destroy()
+            return
+        end
+
+        for _, desc in ipairs(accClone:GetDescendants()) do
+            if desc:IsA("BasePart") then
+                desc.CanCollide = false
+                desc.CanQuery = false
+                desc.CanTouch = false
+                desc.Massless = true
+            end
+        end
+
+        for _, w in ipairs(handle:GetChildren()) do
+            if w:IsA("Weld") or w:IsA("WeldConstraint") or w:IsA("Motor6D") then
+                w:Destroy()
+            end
+        end
+
+        accClone.Parent = char
+
+        local accAtt = handle:FindFirstChildOfClass("Attachment")
+        local targetPart, targetAtt = nil, nil
+
+        if accAtt then
+            for _, desc in ipairs(char:GetDescendants()) do
+                if desc:IsA("Attachment") and desc.Name == accAtt.Name and not desc:IsDescendantOf(accClone) then
+                    targetAtt = desc
+                    targetPart = desc.Parent
+                    break
+                end
+            end
+        end
+
+        if targetPart and targetAtt then
+            local weld = Instance.new("Weld")
+            weld.Name = "AccessoryWeld"
+            weld.Part0 = targetPart
+            weld.Part1 = handle
+            weld.C0 = targetAtt.CFrame
+            weld.C1 = accAtt.CFrame
+            weld.Parent = handle
+        else
+            local head = char:FindFirstChild("Head")
+            if head then
+                local weld = Instance.new("Weld")
+                weld.Name = "AccessoryWeld"
+                weld.Part0 = head
+                weld.Part1 = handle
+                weld.C0 = CFrame.new(0, 0.5, 0)
+                weld.Parent = handle
+            end
+        end
+    end
     local function applyOutfit()
         local char = LocalPlayer.Character
         if not char then return end
         local head = char:FindFirstChild("Head")
         local bodyColors = char:FindFirstChildOfClass("BodyColors")
 
-        if bodyColors and not savedAppearance.BodyColors then
-            savedAppearance.BodyColors = {
-                Head = bodyColors.HeadColor3,
-                Torso = bodyColors.TorsoColor3,
-                LA = bodyColors.LeftArmColor3,
-                RA = bodyColors.RightArmColor3,
-                LL = bodyColors.LeftLegColor3,
-                RL = bodyColors.RightLegColor3
-            }
-        end
+        if not savedAppearance.Captured then
+            savedAppearance.Captured = true
+            savedAppearance.Accessories = {}
+            for _, obj in ipairs(char:GetChildren()) do
+                if obj:IsA("Accessory") then
+                    obj.Archivable = true
+                    local clone = obj:Clone()
+                    if clone then
+                        table.insert(savedAppearance.Accessories, clone)
+                    end
+                end
+            end
 
-        local shirt = char:FindFirstChildOfClass("Shirt")
-        if shirt and not savedAppearance.Shirt then
-            savedAppearance.Shirt = shirt.ShirtTemplate
-        end
+            if bodyColors then
+                savedAppearance.BodyColors = {
+                    Head = bodyColors.HeadColor3,
+                    Torso = bodyColors.TorsoColor3,
+                    LA = bodyColors.LeftArmColor3,
+                    RA = bodyColors.RightArmColor3,
+                    LL = bodyColors.LeftLegColor3,
+                    RL = bodyColors.RightLegColor3
+                }
+            end
 
-        local pants = char:FindFirstChildOfClass("Pants")
-        if pants and not savedAppearance.Pants then
-            savedAppearance.Pants = pants.PantsTemplate
-        end
+            local s = char:FindFirstChildOfClass("Shirt")
+            if s then savedAppearance.Shirt = s.ShirtTemplate end
 
-        if head then
-            local face = head:FindFirstChildOfClass("Decal")
-            if face and not savedAppearance.Face then
-                savedAppearance.Face = face.Texture
+            local p = char:FindFirstChildOfClass("Pants")
+            if p then savedAppearance.Pants = p.PantsTemplate end
+
+            local sg = char:FindFirstChildOfClass("ShirtGraphic")
+            if sg then savedAppearance.ShirtGraphic = sg.Graphic end
+
+            if head then
+                local face = head:FindFirstChildOfClass("Decal")
+                if face then savedAppearance.Face = face.Texture end
             end
         end
 
@@ -3990,21 +4064,34 @@ do
         local targetChar = targetPlr and targetPlr.Character
 
         if targetChar then
-            -- Копируем одежду, цвета тела и лицо с выбранного игрока на сервере
+            local shirt = char:FindFirstChildOfClass("Shirt")
             local tShirt = targetChar:FindFirstChildOfClass("Shirt")
-            local tPants = targetChar:FindFirstChildOfClass("Pants")
-            local tColors = targetChar:FindFirstChildOfClass("BodyColors")
-            local tHead = targetChar:FindFirstChild("Head")
-            local tFace = tHead and tHead:FindFirstChildOfClass("Decal")
-
             if tShirt and tShirt.ShirtTemplate ~= "" then
                 if not shirt then shirt = Instance.new("Shirt", char); shirt.Name = "KatenCustomShirt" end
                 shirt.ShirtTemplate = tShirt.ShirtTemplate
+            elseif shirt then
+                shirt:Destroy()
             end
+
+            local pants = char:FindFirstChildOfClass("Pants")
+            local tPants = targetChar:FindFirstChildOfClass("Pants")
             if tPants and tPants.PantsTemplate ~= "" then
                 if not pants then pants = Instance.new("Pants", char); pants.Name = "KatenCustomPants" end
                 pants.PantsTemplate = tPants.PantsTemplate
+            elseif pants then
+                pants:Destroy()
             end
+
+            local tGraphic = targetChar:FindFirstChildOfClass("ShirtGraphic")
+            local myGraphic = char:FindFirstChildOfClass("ShirtGraphic")
+            if tGraphic and tGraphic.Graphic ~= "" then
+                if not myGraphic then myGraphic = Instance.new("ShirtGraphic", char) end
+                myGraphic.Graphic = tGraphic.Graphic
+            elseif myGraphic then
+                myGraphic:Destroy()
+            end
+
+            local tColors = targetChar:FindFirstChildOfClass("BodyColors")
             if tColors and bodyColors then
                 bodyColors.HeadColor3 = tColors.HeadColor3
                 bodyColors.TorsoColor3 = tColors.TorsoColor3
@@ -4013,14 +4100,40 @@ do
                 bodyColors.LeftLegColor3 = tColors.LeftLegColor3
                 bodyColors.RightLegColor3 = tColors.RightLegColor3
             end
+
+            local tHead = targetChar:FindFirstChild("Head")
+            local tFace = tHead and tHead:FindFirstChildOfClass("Decal")
             if tFace and head then
                 local myFace = head:FindFirstChildOfClass("Decal")
                 if myFace then myFace.Texture = tFace.Texture end
             end
+
+            if lastCopiedUserId ~= targetPlr.UserId then
+                lastCopiedUserId = targetPlr.UserId
+                for _, obj in ipairs(char:GetChildren()) do
+                    if obj:IsA("Accessory") then
+                        obj:Destroy()
+                    end
+                end
+                for _, tObj in ipairs(targetChar:GetChildren()) do
+                    if tObj:IsA("Accessory") then
+                        tObj.Archivable = true
+                        local clone = tObj:Clone()
+                        if clone then
+                            clone.Name = "KatenCopiedAcc_" .. tObj.Name
+                            attachAccessoryToChar(char, clone)
+                        end
+                    end
+                end
+            end
         else
-            -- Если ник не введён — удаляем битые текстуры и красим тело в аккуратный розово-чёрный стиль
+            lastCopiedUserId = nil
+            local shirt = char:FindFirstChildOfClass("Shirt")
+            local pants = char:FindFirstChildOfClass("Pants")
+            local sg = char:FindFirstChildOfClass("ShirtGraphic")
             if shirt then shirt:Destroy() end
             if pants then pants:Destroy() end
+            if sg then sg:Destroy() end
 
             if bodyColors then
                 local lightSkin = Color3.fromRGB(255, 224, 205)
@@ -4039,13 +4152,28 @@ do
 
     local function stopOutfit()
         outfitEnabled = false
+        lastCopiedUserId = nil
         if outfitThread then
             pcall(function() task.cancel(outfitThread) end)
             outfitThread = nil
         end
 
         local char = LocalPlayer.Character
-        if char then
+        if char and savedAppearance.Captured then
+            for _, obj in ipairs(char:GetChildren()) do
+                if obj:IsA("Accessory") then
+                    obj:Destroy()
+                end
+            end
+            if savedAppearance.Accessories then
+                for _, acc in ipairs(savedAppearance.Accessories) do
+                    local restored = acc:Clone()
+                    if restored then
+                        attachAccessoryToChar(char, restored)
+                    end
+                end
+            end
+
             local head = char:FindFirstChild("Head")
             if head and savedAppearance.Face then
                 local face = head:FindFirstChildOfClass("Decal")
@@ -4070,6 +4198,10 @@ do
             if savedAppearance.Pants then
                 local pants = char:FindFirstChildOfClass("Pants") or Instance.new("Pants", char)
                 pants.PantsTemplate = savedAppearance.Pants
+            end
+            if savedAppearance.ShirtGraphic then
+                local sg = char:FindFirstChildOfClass("ShirtGraphic") or Instance.new("ShirtGraphic", char)
+                sg.Graphic = savedAppearance.ShirtGraphic
             end
         end
         savedAppearance = {}
