@@ -3890,7 +3890,7 @@ do
     end)
 end
 -- =====================================================================
--- [БЛОК 24] Вкладка Visual — Copy Outfit / Pink Style (Полный скин)
+-- [БЛОК 24] Вкладка Visual — Copy Outfit / Pink Style (Безопасный скин)
 -- =====================================================================
 do
     local GirlCard = Instance.new("Frame", pages["Visual"])
@@ -3958,28 +3958,28 @@ do
         return nil
     end
 
-    local function attachAccessoryToChar(char, accClone)
-        local handle = accClone:FindFirstChild("Handle")
-        if not handle then
-            accClone:Destroy()
-            return
-        end
-
-        for _, desc in ipairs(accClone:GetDescendants()) do
-            if desc:IsA("BasePart") then
+    local function stripAllWelds(root)
+        for _, desc in ipairs(root:GetDescendants()) do
+            if desc:IsA("Weld") or desc:IsA("WeldConstraint") or desc:IsA("Motor6D") or desc:IsA("Snap") or desc:IsA("JointInstance") then
+                desc:Destroy()
+            elseif desc:IsA("BasePart") then
                 desc.CanCollide = false
                 desc.CanQuery = false
                 desc.CanTouch = false
                 desc.Massless = true
+                desc.Anchored = false
             end
         end
+    end
 
-        for _, w in ipairs(handle:GetChildren()) do
-            if w:IsA("Weld") or w:IsA("WeldConstraint") or w:IsA("Motor6D") then
-                w:Destroy()
-            end
+    local function attachAccessorySafe(char, accClone)
+        local handle = accClone:FindFirstChild("Handle")
+        if not handle or not handle:IsA("BasePart") then
+            accClone:Destroy()
+            return
         end
 
+        stripAllWelds(accClone)
         accClone.Parent = char
 
         local accAtt = handle:FindFirstChildOfClass("Attachment")
@@ -3995,9 +3995,10 @@ do
             end
         end
 
-        if targetPart and targetAtt then
+        if targetPart and targetPart:IsA("BasePart") and targetAtt then
+            handle.CFrame = targetPart.CFrame * targetAtt.CFrame * accAtt.CFrame:Inverse()
             local weld = Instance.new("Weld")
-            weld.Name = "AccessoryWeld"
+            weld.Name = "KatenSafeWeld"
             weld.Part0 = targetPart
             weld.Part1 = handle
             weld.C0 = targetAtt.CFrame
@@ -4005,13 +4006,16 @@ do
             weld.Parent = handle
         else
             local head = char:FindFirstChild("Head")
-            if head then
+            if head and head:IsA("BasePart") then
+                handle.CFrame = head.CFrame * CFrame.new(0, 0.5, 0)
                 local weld = Instance.new("Weld")
-                weld.Name = "AccessoryWeld"
+                weld.Name = "KatenSafeWeld"
                 weld.Part0 = head
                 weld.Part1 = handle
                 weld.C0 = CFrame.new(0, 0.5, 0)
                 weld.Parent = handle
+            else
+                accClone:Destroy()
             end
         end
     end
@@ -4029,6 +4033,7 @@ do
                     obj.Archivable = true
                     local clone = obj:Clone()
                     if clone then
+                        stripAllWelds(clone)
                         table.insert(savedAppearance.Accessories, clone)
                     end
                 end
@@ -4036,24 +4041,18 @@ do
 
             if bodyColors then
                 savedAppearance.BodyColors = {
-                    Head = bodyColors.HeadColor3,
-                    Torso = bodyColors.TorsoColor3,
-                    LA = bodyColors.LeftArmColor3,
-                    RA = bodyColors.RightArmColor3,
-                    LL = bodyColors.LeftLegColor3,
-                    RL = bodyColors.RightLegColor3
+                    Head = bodyColors.HeadColor3, Torso = bodyColors.TorsoColor3,
+                    LA = bodyColors.LeftArmColor3, RA = bodyColors.RightArmColor3,
+                    LL = bodyColors.LeftLegColor3, RL = bodyColors.RightLegColor3
                 }
             end
 
             local s = char:FindFirstChildOfClass("Shirt")
             if s then savedAppearance.Shirt = s.ShirtTemplate end
-
             local p = char:FindFirstChildOfClass("Pants")
             if p then savedAppearance.Pants = p.PantsTemplate end
-
             local sg = char:FindFirstChildOfClass("ShirtGraphic")
             if sg then savedAppearance.ShirtGraphic = sg.Graphic end
-
             if head then
                 local face = head:FindFirstChildOfClass("Decal")
                 if face then savedAppearance.Face = face.Texture end
@@ -4111,9 +4110,7 @@ do
             if lastCopiedUserId ~= targetPlr.UserId then
                 lastCopiedUserId = targetPlr.UserId
                 for _, obj in ipairs(char:GetChildren()) do
-                    if obj:IsA("Accessory") then
-                        obj:Destroy()
-                    end
+                    if obj:IsA("Accessory") then obj:Destroy() end
                 end
                 for _, tObj in ipairs(targetChar:GetChildren()) do
                     if tObj:IsA("Accessory") then
@@ -4121,7 +4118,7 @@ do
                         local clone = tObj:Clone()
                         if clone then
                             clone.Name = "KatenCopiedAcc_" .. tObj.Name
-                            attachAccessoryToChar(char, clone)
+                            attachAccessorySafe(char, clone)
                         end
                     end
                 end
@@ -4139,7 +4136,6 @@ do
                 local lightSkin = Color3.fromRGB(255, 224, 205)
                 local pinkTop = Color3.fromRGB(255, 165, 200)
                 local darkSkirt = Color3.fromRGB(28, 28, 34)
-
                 bodyColors.HeadColor3 = lightSkin
                 bodyColors.TorsoColor3 = pinkTop
                 bodyColors.LeftArmColor3 = pinkTop
@@ -4161,16 +4157,12 @@ do
         local char = LocalPlayer.Character
         if char and savedAppearance.Captured then
             for _, obj in ipairs(char:GetChildren()) do
-                if obj:IsA("Accessory") then
-                    obj:Destroy()
-                end
+                if obj:IsA("Accessory") then obj:Destroy() end
             end
             if savedAppearance.Accessories then
                 for _, acc in ipairs(savedAppearance.Accessories) do
                     local restored = acc:Clone()
-                    if restored then
-                        attachAccessoryToChar(char, restored)
-                    end
+                    if restored then attachAccessorySafe(char, restored) end
                 end
             end
 
