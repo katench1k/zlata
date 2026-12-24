@@ -3890,7 +3890,7 @@ do
     end)
 end
 -- =====================================================================
--- [БЛОК 24] Вкладка Visual — Copy Outfit / Pink Style (Безопасный скин)
+-- [БЛОК 24] Вкладка Visual — Copy Outfit / Pink Style (Через UserId)
 -- =====================================================================
 do
     local GirlCard = Instance.new("Frame", pages["Visual"])
@@ -3944,8 +3944,9 @@ do
 
     local outfitEnabled = false
     local outfitThread = nil
-    local savedAppearance = {}
-    local lastCopiedUserId = nil
+    local originalDesc = nil
+    local cachedTargetUserId = nil
+    local cachedTargetDesc = nil
 
     local function findTargetPlayer(query)
         if not query or query == "" then return nil end
@@ -3958,173 +3959,55 @@ do
         return nil
     end
 
-    local function stripAllWelds(root)
-        for _, desc in ipairs(root:GetDescendants()) do
-            if desc:IsA("Weld") or desc:IsA("WeldConstraint") or desc:IsA("Motor6D") or desc:IsA("Snap") or desc:IsA("JointInstance") then
-                desc:Destroy()
-            elseif desc:IsA("BasePart") then
-                desc.CanCollide = false
-                desc.CanQuery = false
-                desc.CanTouch = false
-                desc.Massless = true
-                desc.Anchored = false
-            end
-        end
-    end
-
-    local function attachAccessorySafe(char, accClone)
-        local handle = accClone:FindFirstChild("Handle")
-        if not handle or not handle:IsA("BasePart") then
-            accClone:Destroy()
-            return
-        end
-
-        stripAllWelds(accClone)
-        accClone.Parent = char
-
-        local accAtt = handle:FindFirstChildOfClass("Attachment")
-        local targetPart, targetAtt = nil, nil
-
-        if accAtt then
-            for _, desc in ipairs(char:GetDescendants()) do
-                if desc:IsA("Attachment") and desc.Name == accAtt.Name and not desc:IsDescendantOf(accClone) then
-                    targetAtt = desc
-                    targetPart = desc.Parent
-                    break
-                end
-            end
-        end
-
-        if targetPart and targetPart:IsA("BasePart") and targetAtt then
-            handle.CFrame = targetPart.CFrame * targetAtt.CFrame * accAtt.CFrame:Inverse()
-            local weld = Instance.new("Weld")
-            weld.Name = "KatenSafeWeld"
-            weld.Part0 = targetPart
-            weld.Part1 = handle
-            weld.C0 = targetAtt.CFrame
-            weld.C1 = accAtt.CFrame
-            weld.Parent = handle
-        else
-            local head = char:FindFirstChild("Head")
-            if head and head:IsA("BasePart") then
-                handle.CFrame = head.CFrame * CFrame.new(0, 0.5, 0)
-                local weld = Instance.new("Weld")
-                weld.Name = "KatenSafeWeld"
-                weld.Part0 = head
-                weld.Part1 = handle
-                weld.C0 = CFrame.new(0, 0.5, 0)
-                weld.Parent = handle
-            else
-                accClone:Destroy()
-            end
+    local function applyDescriptionSafe(hum, desc)
+        if not hum or not desc then return end
+        local ok = pcall(function()
+            hum:ApplyDescriptionClientServer(desc)
+        end)
+        if not ok then
+            pcall(function()
+                hum:ApplyDescription(desc)
+            end)
         end
     end
     local function applyOutfit()
         local char = LocalPlayer.Character
         if not char then return end
-        local head = char:FindFirstChild("Head")
-        local bodyColors = char:FindFirstChildOfClass("BodyColors")
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if not hum then return end
 
-        if not savedAppearance.Captured then
-            savedAppearance.Captured = true
-            savedAppearance.Accessories = {}
-            for _, obj in ipairs(char:GetChildren()) do
-                if obj:IsA("Accessory") then
-                    obj.Archivable = true
-                    local clone = obj:Clone()
-                    if clone then
-                        stripAllWelds(clone)
-                        table.insert(savedAppearance.Accessories, clone)
-                    end
-                end
-            end
-
-            if bodyColors then
-                savedAppearance.BodyColors = {
-                    Head = bodyColors.HeadColor3, Torso = bodyColors.TorsoColor3,
-                    LA = bodyColors.LeftArmColor3, RA = bodyColors.RightArmColor3,
-                    LL = bodyColors.LeftLegColor3, RL = bodyColors.RightLegColor3
-                }
-            end
-
-            local s = char:FindFirstChildOfClass("Shirt")
-            if s then savedAppearance.Shirt = s.ShirtTemplate end
-            local p = char:FindFirstChildOfClass("Pants")
-            if p then savedAppearance.Pants = p.PantsTemplate end
-            local sg = char:FindFirstChildOfClass("ShirtGraphic")
-            if sg then savedAppearance.ShirtGraphic = sg.Graphic end
-            if head then
-                local face = head:FindFirstChildOfClass("Decal")
-                if face then savedAppearance.Face = face.Texture end
+        if not originalDesc then
+            local ok, desc = pcall(function()
+                return hum:GetAppliedDescription()
+            end)
+            if ok and desc then
+                originalDesc = desc:Clone()
             end
         end
 
         local targetPlr = findTargetPlayer(NickBox.Text)
-        local targetChar = targetPlr and targetPlr.Character
 
-        if targetChar then
-            local shirt = char:FindFirstChildOfClass("Shirt")
-            local tShirt = targetChar:FindFirstChildOfClass("Shirt")
-            if tShirt and tShirt.ShirtTemplate ~= "" then
-                if not shirt then shirt = Instance.new("Shirt", char); shirt.Name = "KatenCustomShirt" end
-                shirt.ShirtTemplate = tShirt.ShirtTemplate
-            elseif shirt then
-                shirt:Destroy()
-            end
-
-            local pants = char:FindFirstChildOfClass("Pants")
-            local tPants = targetChar:FindFirstChildOfClass("Pants")
-            if tPants and tPants.PantsTemplate ~= "" then
-                if not pants then pants = Instance.new("Pants", char); pants.Name = "KatenCustomPants" end
-                pants.PantsTemplate = tPants.PantsTemplate
-            elseif pants then
-                pants:Destroy()
-            end
-
-            local tGraphic = targetChar:FindFirstChildOfClass("ShirtGraphic")
-            local myGraphic = char:FindFirstChildOfClass("ShirtGraphic")
-            if tGraphic and tGraphic.Graphic ~= "" then
-                if not myGraphic then myGraphic = Instance.new("ShirtGraphic", char) end
-                myGraphic.Graphic = tGraphic.Graphic
-            elseif myGraphic then
-                myGraphic:Destroy()
-            end
-
-            local tColors = targetChar:FindFirstChildOfClass("BodyColors")
-            if tColors and bodyColors then
-                bodyColors.HeadColor3 = tColors.HeadColor3
-                bodyColors.TorsoColor3 = tColors.TorsoColor3
-                bodyColors.LeftArmColor3 = tColors.LeftArmColor3
-                bodyColors.RightArmColor3 = tColors.RightArmColor3
-                bodyColors.LeftLegColor3 = tColors.LeftLegColor3
-                bodyColors.RightLegColor3 = tColors.RightLegColor3
-            end
-
-            local tHead = targetChar:FindFirstChild("Head")
-            local tFace = tHead and tHead:FindFirstChildOfClass("Decal")
-            if tFace and head then
-                local myFace = head:FindFirstChildOfClass("Decal")
-                if myFace then myFace.Texture = tFace.Texture end
-            end
-
-            if lastCopiedUserId ~= targetPlr.UserId then
-                lastCopiedUserId = targetPlr.UserId
-                for _, obj in ipairs(char:GetChildren()) do
-                    if obj:IsA("Accessory") then obj:Destroy() end
+        if targetPlr and targetPlr.UserId > 0 then
+            if cachedTargetUserId ~= targetPlr.UserId then
+                cachedTargetUserId = targetPlr.UserId
+                cachedTargetDesc = nil
+                local ok, desc = pcall(function()
+                    return Players:GetHumanoidDescriptionFromUserId(targetPlr.UserId)
+                end)
+                if ok and desc then
+                    cachedTargetDesc = desc
+                    applyDescriptionSafe(hum, cachedTargetDesc)
                 end
-                for _, tObj in ipairs(targetChar:GetChildren()) do
-                    if tObj:IsA("Accessory") then
-                        tObj.Archivable = true
-                        local clone = tObj:Clone()
-                        if clone then
-                            clone.Name = "KatenCopiedAcc_" .. tObj.Name
-                            attachAccessorySafe(char, clone)
-                        end
-                    end
+            elseif cachedTargetDesc then
+                local currentAccs = char:FindFirstChildOfClass("Accessory")
+                if not currentAccs then
+                    applyDescriptionSafe(hum, cachedTargetDesc)
                 end
             end
         else
-            lastCopiedUserId = nil
+            cachedTargetUserId = nil
+            cachedTargetDesc = nil
+
             local shirt = char:FindFirstChildOfClass("Shirt")
             local pants = char:FindFirstChildOfClass("Pants")
             local sg = char:FindFirstChildOfClass("ShirtGraphic")
@@ -4132,6 +4015,7 @@ do
             if pants then pants:Destroy() end
             if sg then sg:Destroy() end
 
+            local bodyColors = char:FindFirstChildOfClass("BodyColors")
             if bodyColors then
                 local lightSkin = Color3.fromRGB(255, 224, 205)
                 local pinkTop = Color3.fromRGB(255, 165, 200)
@@ -4148,55 +4032,20 @@ do
 
     local function stopOutfit()
         outfitEnabled = false
-        lastCopiedUserId = nil
+        cachedTargetUserId = nil
+        cachedTargetDesc = nil
+
         if outfitThread then
             pcall(function() task.cancel(outfitThread) end)
             outfitThread = nil
         end
 
         local char = LocalPlayer.Character
-        if char and savedAppearance.Captured then
-            for _, obj in ipairs(char:GetChildren()) do
-                if obj:IsA("Accessory") then obj:Destroy() end
-            end
-            if savedAppearance.Accessories then
-                for _, acc in ipairs(savedAppearance.Accessories) do
-                    local restored = acc:Clone()
-                    if restored then attachAccessorySafe(char, restored) end
-                end
-            end
-
-            local head = char:FindFirstChild("Head")
-            if head and savedAppearance.Face then
-                local face = head:FindFirstChildOfClass("Decal")
-                if face then face.Texture = savedAppearance.Face end
-            end
-
-            local bodyColors = char:FindFirstChildOfClass("BodyColors")
-            if bodyColors and savedAppearance.BodyColors then
-                local bc = savedAppearance.BodyColors
-                bodyColors.HeadColor3 = bc.Head
-                bodyColors.TorsoColor3 = bc.Torso
-                bodyColors.LeftArmColor3 = bc.LA
-                bodyColors.RightArmColor3 = bc.RA
-                bodyColors.LeftLegColor3 = bc.LL
-                bodyColors.RightLegColor3 = bc.RL
-            end
-
-            if savedAppearance.Shirt then
-                local shirt = char:FindFirstChildOfClass("Shirt") or Instance.new("Shirt", char)
-                shirt.ShirtTemplate = savedAppearance.Shirt
-            end
-            if savedAppearance.Pants then
-                local pants = char:FindFirstChildOfClass("Pants") or Instance.new("Pants", char)
-                pants.PantsTemplate = savedAppearance.Pants
-            end
-            if savedAppearance.ShirtGraphic then
-                local sg = char:FindFirstChildOfClass("ShirtGraphic") or Instance.new("ShirtGraphic", char)
-                sg.Graphic = savedAppearance.ShirtGraphic
-            end
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if hum and originalDesc then
+            applyDescriptionSafe(hum, originalDesc)
         end
-        savedAppearance = {}
+        originalDesc = nil
     end
 
     local function startOutfit()
@@ -4205,8 +4054,10 @@ do
         applyOutfit()
         outfitThread = task.spawn(function()
             while outfitEnabled do
-                applyOutfit()
-                task.wait(0.8)
+                task.wait(1.2)
+                if outfitEnabled then
+                    applyOutfit()
+                end
             end
         end)
     end
